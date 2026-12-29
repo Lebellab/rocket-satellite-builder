@@ -16,6 +16,8 @@ function makeElement(tag) {
     textContent: '',
     value: '',
     disabled: false,
+    focused: false,
+    focus() { this.focused = true; },
     title: '',
     type: '',
     min: 0,
@@ -47,6 +49,8 @@ const staticIds = [
   'overlay-rocket', 'btn-back', 'btn-reset', 'career-progress', 'tech-banner', 'pad-code',
   'budget-text', 'budget-fill', 'invoice', 'design-status', 'parts-count',
   'mission-filter', 'design-code', 'share-feedback', 'btn-export', 'btn-import', 'flight-detail-content',
+  'btn-compare-save', 'btn-compare-clear', 'comparison-content',
+  'launch-stage-label', 'launch-progress-text', 'launch-progress-fill',
 ];
 for (const id of staticIds) {
   const el = makeElement('div');
@@ -54,8 +58,11 @@ for (const id of staticIds) {
 }
 
 global.document = {
+  _listeners: {},
   getElementById: (id) => registry.get(id) || null,
   createElement: (tag) => makeElement(tag),
+  addEventListener(event, fn) { (this._listeners[event] = this._listeners[event] || []).push(fn); },
+  dispatch(event, payload) { (this._listeners[event] || []).forEach((fn) => fn(payload)); },
 };
 global.localStorage = {
   _store: {},
@@ -104,9 +111,12 @@ async function main() {
   await flush();
   const resultEl = registry.get('launch-result');
   assert(resultEl._classes.has('failure'), 'Lancement avec design insufisant = échec');
-  registry.get('btn-close-overlay').dispatch('click');
+  assert(registry.get('launch-progress-text').textContent === '100%', 'Progression du diagnostic d’échec');
+  assert(registry.get('launch-stage-label').textContent === 'Diagnostic terminé', 'Libellé de fin de diagnostic');
+  assert(registry.get('btn-close-overlay').focused === true, 'Focus déplacé sur le bouton de résultat');
+  global.document.dispatch('keydown', { key: 'Escape' });
   await flush();
-  assert(!registry.get('hangar')._classes.has('hidden'), 'Après un échec, le hangar reste ouvert pour corriger le design');
+  assert(!registry.get('hangar')._classes.has('hidden'), 'Échap ferme le diagnostic et le hangar reste ouvert pour corriger le design');
 
   // Trouve le select de l'étage supérieur (options '', 'cryo', 'cryoLourd') et choisit 'cryo'
   const allSelects = [];
@@ -136,10 +146,28 @@ async function main() {
   assert(registry.get('share-feedback').textContent.includes('toutes les contraintes'), 'Import du design exporté avec validation des contraintes');
   assert(!registry.get('checklist').children.map((li) => li.innerHTML).join('\n').includes('✖'), 'Le design importé restaure la configuration gagnante');
 
+  registry.get('btn-compare-save').dispatch('click');
+  assert(registry.get('comparison-content').innerHTML.includes('comparison-table'), 'Comparateur de designs affiché');
+  const updatedSelects = [];
+  (function walk(el) {
+    if (el.tagName === 'select') updatedSelects.push(el);
+    (el.children || []).forEach(walk);
+  })(registry.get('pickers'));
+  const currentUpperSelect = updatedSelects.find((s) => s.children.some((o) => o.value === 'cryoLourd'));
+  currentUpperSelect.value = '';
+  currentUpperSelect.dispatch('change');
+  await flush();
+  const comparisonHtml = registry.get('comparison-content').innerHTML;
+  assert(comparisonHtml.includes('compare-ok') && comparisonHtml.includes('compare-ko'), 'Le comparateur distingue les designs gagnant et perdant');
+  registry.get('btn-import').dispatch('click');
+  await flush();
+
   launchBtn.dispatch('click');
   await flush();
   assert(resultEl._classes.has('success'), 'Lancement réussi avec étage Cryo');
   assert(resultEl.innerHTML.includes('Mission réussie'), 'Message de succès affiché');
+  assert(registry.get('launch-progress-text').textContent === '100%', 'Progression de lancement terminée à 100%');
+  assert(registry.get('launch-stage-label').textContent === 'Mission accomplie', 'Libellé de mission accomplie');
 
   const saved = JSON.parse(global.localStorage.getItem('rsb-progress-v2'));
   assert(saved.completed.includes(1), 'Mission 1 enregistrée comme réussie');

@@ -92,6 +92,15 @@
             <p id="share-feedback" class="share-feedback" aria-live="polite"></p>
           </details>
 
+          <details class="comparison-panel">
+            <summary>Comparer avec un design alternatif <span>▾</span></summary>
+            <div class="comparison-actions">
+              <button id="btn-compare-save" class="btn btn-ghost" type="button">Figer l’actuel</button>
+              <button id="btn-compare-clear" class="btn btn-ghost" type="button">Effacer</button>
+            </div>
+            <div id="comparison-content" class="comparison-content" aria-live="polite"></div>
+          </details>
+
           <div class="checklist-heading"><h3>Vérifications de vol</h3><span id="design-status" class="status-pill"></span></div>
           <ul id="checklist" class="checklist"></ul>
         </aside>
@@ -132,9 +141,11 @@
         <div id="overlay-rocket" class="overlay-rocket" aria-hidden="true"></div>
         <div class="overlay-ground" aria-hidden="true"></div>
       </div>
-      <ul id="launch-log" class="launch-log"></ul>
-      <div id="launch-result" class="launch-result hidden"></div>
-      <button id="btn-close-overlay" class="btn hidden">Retour aux missions <span>→</span></button>
+      <div class="launch-progress-header"><span id="launch-stage-label">Préparation du vol</span><strong id="launch-progress-text">0%</strong></div>
+      <div class="launch-progress-track" aria-hidden="true"><div id="launch-progress-fill"></div></div>
+      <ul id="launch-log" class="launch-log" aria-live="polite" aria-relevant="additions"></ul>
+      <div id="launch-result" class="launch-result hidden" role="status" aria-live="polite"></div>
+      <button id="btn-close-overlay" class="btn hidden" type="button">Retour aux missions <span>→</span></button>
     </div>
   </div>
 

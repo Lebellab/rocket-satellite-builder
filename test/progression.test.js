@@ -46,6 +46,10 @@ const locked = Physics.evaluateDesign({ ...baseDesign, engineId: 'nova' }, missi
 assert(locked.checks.some((check) => check.id === 'tech' && !check.ok), 'Une technologie de niveau supérieur est refusée sur une mission précoce');
 assert(Physics.unlocksAt(4, DATA).some((unlock) => unlock.part.id === 'zephyr'), 'Le palier 4 débloque le Zephyr-2');
 assert(Physics.unlocksAt(8, DATA).some((unlock) => unlock.part.id === 'nova'), 'Le palier 8 débloque le Nova-7');
+const incompatibleFairing = Physics.evaluateDesign({ ...baseDesign, tankId: 'tankM', fairingId: 'fair2' }, mission1, DATA);
+assert(incompatibleFairing.checks.some((check) => check.id === 'fairingMatch' && !check.ok), 'Une coiffe plus étroite que le réservoir est refusée');
+const oversizedFairing = Physics.evaluateDesign({ ...baseDesign, fairingId: 'fair5' }, DATA.missions[1], DATA);
+assert(oversizedFairing.checks.some((check) => check.id === 'diameter' && !check.ok), 'Le diamètre de la coiffe compte dans la limite du pas de tir');
 
 console.log('\n--- Diversité des solutions par mission ---');
 for (const mission of DATA.missions) {

@@ -2,7 +2,7 @@
 
 Les missions se débloquent dans l'ordre. Le **delta-v requis** inclut les pertes gravitationnelles et atmosphériques. Le **budget contractuel** couvre l'achat neuf de toutes les pièces et de la charge utile ; il augmente avec la carrière, de 25 à 300 M€.
 
-Chaque mission possède de nombreuses combinaisons gagnantes. `test/progression.test.js` vérifie au moins 5 designs victorieux par niveau, avec plusieurs moteurs, réservoirs et stratégies d'étage, en n'utilisant que les technologies autorisées à ce palier.
+Chaque mission possède de nombreuses combinaisons gagnantes. `test/progression.test.js` vérifie au moins 5 designs victorieux par niveau, avec plusieurs moteurs, réservoirs et stratégies d'étage, en n'utilisant que les technologies autorisées à ce palier. Cette diversité est également préservée après l'ajout de la compatibilité coiffe/réservoir et du calcul du diamètre au sol sur le maître-couple.
 
 ## Paliers technologiques
 

@@ -108,6 +108,7 @@ Imposées par la mission ; elles sont incluses dans la facture du contrat.
 - **0 à 4 boosters** du même modèle, autour du premier étage.
 - **1 coiffe**, **1 avionique**, **0 ou 1 étage supérieur**.
 - Hauteur totale = somme des hauteurs de réservoirs + 4 m (moteur, coiffe et avionique, forfait).
-- Diamètre de la fusée = diamètre des réservoirs ; les boosters sont largués en vol.
+- Diamètre au sol = max(diamètre des réservoirs, diamètre de la coiffe) ; les boosters sont largués en vol.
+- La coiffe doit être au moins aussi large que le réservoir, en plus d’accepter la charge utile et de respecter le diamètre maximal du pas de tir.
 - **Achat neuf à chaque niveau** : le design repart de zéro, le budget est celui du contrat et chaque pièce sélectionnée apparaît dans la facture. Il n'y a pas d'inventaire reporté.
 - **Technologies par palier** : une pièce 🔒 ne peut pas être utilisée avant la mission indiquée, même si son prix entrerait dans le budget.

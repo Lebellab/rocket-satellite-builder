@@ -2,7 +2,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const root = path.join(__dirname, '..');
-const suites = ['design-codec.test.js', 'physics.test.js', 'progression.test.js', 'smoke.test.js'];
+const suites = ['design-codec.test.js', 'validation.test.js', 'physics.test.js', 'progression.test.js', 'smoke.test.js'];
 
 for (const suite of suites) {
   console.log(`\n=== ${suite} ===`);

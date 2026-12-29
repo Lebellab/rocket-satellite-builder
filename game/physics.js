@@ -50,7 +50,7 @@ const Physics = (() => {
     const cost = purchases.reduce((sum, purchase) => sum + purchase.total, 0);
     const budgetRemaining = mission.budget - cost;
     const height = nTanks * tank.height + FIXED_HEIGHT;
-    const diameter = tank.diameter;
+    const diameter = Math.max(tank.diameter, fairing.diameter);
 
     let mass = engine.mass + tanksDry + tanksFuel + boostersDry + boostersFuel +
       fairing.mass + avionics.mass + payload.mass + upperDry + upperFuel;
@@ -154,15 +154,23 @@ const Physics = (() => {
       },
       {
         id: 'diameter',
-        label: `Diamètre : ${diameter} m / ${mission.maxDiameter} m`,
+        label: `Diamètre au sol : ${diameter} m / ${mission.maxDiameter} m`,
         ok: diameter <= mission.maxDiameter,
-        detail: diameter <= mission.maxDiameter ? 'Diamètre conforme.' : 'Trop large pour le pas de tir : choisis des réservoirs plus étroits.',
+        detail: diameter <= mission.maxDiameter ? 'Le maître-couple réservoir/coiffe respecte le pas de tir.' : 'Trop large pour le pas de tir : réduis le diamètre du réservoir ou de la coiffe.',
       },
       {
         id: 'fairing',
         label: `Coiffe : ${fairing.diameter} m ≥ ${payload.diameter} m requis`,
         ok: fairing.diameter >= payload.diameter,
         detail: fairing.diameter >= payload.diameter ? 'La charge utile rentre dans la coiffe.' : `La charge utile (${payload.name}) est trop large pour cette coiffe.`,
+      },
+      {
+        id: 'fairingMatch',
+        label: `Adaptation coiffe/réservoir : ${fairing.diameter} m ≥ ${tank.diameter} m`,
+        ok: fairing.diameter >= tank.diameter,
+        detail: fairing.diameter >= tank.diameter
+          ? 'La coiffe couvre correctement le diamètre du réservoir.'
+          : 'La coiffe est plus étroite que le réservoir : choisis une coiffe compatible ou un réservoir plus fin.',
       },
       {
         id: 'avionics',

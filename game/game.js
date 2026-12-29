@@ -7,6 +7,7 @@
   let design = null;
   let lastLaunchSucceeded = false;
   let missionFilter = 'all';
+  let comparisonDesign = null;
 
   const $ = (id) => document.getElementById(id);
   const number = (value) => Number(value).toLocaleString('fr-FR');
@@ -50,13 +51,17 @@
     const fairings = Physics.availableParts(DATA.fairings, mission);
     const avionics = Physics.availableParts(DATA.avionics, mission);
     const payload = DATA.payloads[mission.payload];
-    const fairing = fairings.find((item) => item.diameter >= payload.diameter) || fairings[0];
+    const tankChoice = findById(tanks, 'tankS') || tanks[0];
+    const requiredDiameter = Math.max(payload.diameter, tankChoice.diameter);
+    const fairing = fairings.find((item) => item.diameter >= requiredDiameter && item.diameter <= mission.maxDiameter)
+      || fairings.find((item) => item.diameter >= requiredDiameter)
+      || fairings[0];
     const avionicsChoice = mission.advanced
       ? avionics.find((item) => item.advanced) || avionics[0]
       : avionics.slice().sort((a, b) => a.price - b.price)[0];
     return {
       engineId: (findById(engines, 'kestrel') || engines[0]).id,
-      tankId: (findById(tanks, 'tankS') || tanks[0]).id,
+      tankId: tankChoice.id,
       tankCount: 1,
       boosterId: null,
       boosterCount: 0,
@@ -119,6 +124,7 @@
   function openMission(mission) {
     currentMission = mission;
     design = defaultDesign(mission);
+    comparisonDesign = null;
     $('design-code').value = '';
     $('share-feedback').textContent = '';
     $('mission-select').classList.add('hidden');
@@ -131,6 +137,7 @@
   function renderBrief() {
     const mission = currentMission;
     const payload = DATA.payloads[mission.payload];
+    const best = progress.best[mission.id];
     const unlocks = mission.id === 1 ? [] : Physics.unlocksAt(mission.id, DATA);
     $('brief-title').textContent = `${mission.icon} ${mission.name}`;
     $('brief-desc').textContent = mission.desc;
@@ -141,6 +148,7 @@
       <li>💳 <span>Budget contractuel<br><strong>${mission.budget} M€</strong> · pièces et charge utile comprises</span></li>
       <li>📏 <span>Encombrement maximal<br><strong>${mission.maxHeight} m</strong> de haut · <strong>${mission.maxDiameter} m</strong> de diamètre</span></li>
       <li>🖥️ <span>Qualification requise<br><strong>${mission.advanced ? 'Avionique avancée' : 'Avionique de base suffisante'}</strong></span></li>
+      <li>🏅 <span>Récompense<br><strong>100 pts + économies + marge Δv + fiabilité</strong>${best ? `<br>Record : ${money(best.cost)} · ${number(best.score)}★` : '<br>Aucun record sur ce contrat'}</span></li>
     `;
     $('tech-banner').innerHTML = unlocks.length
       ? `<strong>✨ Nouvelles technologies :</strong>${unlocks.map((unlock) => `<span class="tech-chip">${unlock.part.name}</span>`).join('')}`
@@ -253,6 +261,7 @@
     renderStats(result);
     renderBudget(result);
     renderFlightDetails(result);
+    renderComparison(result);
     renderRocket(result);
     renderPickerDescriptions();
     $('btn-launch').disabled = !result.complete;
@@ -354,6 +363,52 @@
     `;
   }
 
+  function renderComparison(currentResult) {
+    const container = $('comparison-content');
+    if (!comparisonDesign) {
+      container.innerHTML = '<p class="empty-state">Figer le design actuel, puis modifie-le pour comparer deux stratégies.</p>';
+      return;
+    }
+    if (!currentResult.complete) {
+      container.innerHTML = '<p class="empty-state">Le design actuel est incomplet.</p>';
+      return;
+    }
+    const alternative = Physics.evaluateDesign(comparisonDesign, currentMission, DATA);
+    if (!alternative.complete) {
+      container.innerHTML = '<p class="empty-state">Le design alternatif est incomplet.</p>';
+      return;
+    }
+    const signed = (value, format) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${format(Math.abs(value))}`;
+    const status = (result) => result.success ? '<span class="compare-ok">Gagnant</span>' : '<span class="compare-ko">À corriger</span>';
+    container.innerHTML = `
+      <div class="comparison-table-wrap">
+        <table class="comparison-table">
+          <thead><tr><th>Indicateur</th><th>Actuel</th><th>Alternatif</th><th>Écart</th></tr></thead>
+          <tbody>
+            <tr><td>Statut</td><td>${status(currentResult)}</td><td>${status(alternative)}</td><td>—</td></tr>
+            <tr><td>Coût</td><td>${money(currentResult.cost)}</td><td>${money(alternative.cost)}</td><td>${signed(currentResult.cost - alternative.cost, money)}</td></tr>
+            <tr><td>Delta-v</td><td>${number(Math.round(currentResult.totalDv))} m/s</td><td>${number(Math.round(alternative.totalDv))} m/s</td><td>${signed(currentResult.totalDv - alternative.totalDv, (value) => `${number(Math.round(value))} m/s`)}</td></tr>
+            <tr><td>TWR</td><td>${currentResult.twr.toFixed(2)}</td><td>${alternative.twr.toFixed(2)}</td><td>${signed(currentResult.twr - alternative.twr, (value) => value.toFixed(2))}</td></tr>
+            <tr><td>Masse</td><td>${number(Math.round(currentResult.liftoffMass))} kg</td><td>${number(Math.round(alternative.liftoffMass))} kg</td><td>${signed(currentResult.liftoffMass - alternative.liftoffMass, (value) => `${number(Math.round(value))} kg`)}</td></tr>
+            <tr><td>Fiabilité</td><td>${currentResult.reliability}/5</td><td>${alternative.reliability}/5</td><td>${signed(currentResult.reliability - alternative.reliability, (value) => `${value}/5`)}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="comparison-note">Écart = design actuel − design alternatif. Les deux designs sont réévalués avec le budget et les technologies de cette mission.</p>
+    `;
+  }
+
+  function saveComparison() {
+    if (!currentMission || !design) return;
+    comparisonDesign = { ...design };
+    renderComparison(Physics.evaluateDesign(design, currentMission, DATA));
+  }
+
+  function clearComparison() {
+    comparisonDesign = null;
+    if (currentMission && design) renderComparison(Physics.evaluateDesign(design, currentMission, DATA));
+  }
+
   function renderPickerDescriptions() {
     const set = (id, text) => { const element = $(id); if (element) element.textContent = text; };
     const engine = findById(DATA.engines, design.engineId);
@@ -365,7 +420,7 @@
     set('engine-desc', engine ? `${engine.desc} Masse : ${number(engine.mass)} kg.` : '');
     set('tank-desc', tank ? `${tank.desc} Masse à vide : ${number(tank.dry)} kg · hauteur : ${tank.height} m.` : '');
     set('booster-desc', booster ? `${booster.desc} Isp ${booster.isp}s · masse à vide ${number(booster.dry)} kg.` : 'Les boosters sont optionnels et largués après leur combustion.');
-    set('fairing-desc', fairing ? `${fairing.desc} Diamètre de charge utile accepté : ${fairing.diameter} m.` : '');
+    set('fairing-desc', fairing ? `${fairing.desc} Diamètre au sol : ${Math.max(fairing.diameter, tank ? tank.diameter : 0)} m · maximum autorisé : ${currentMission.maxDiameter} m.` : '');
     set('avionics-desc', avionics ? `${avionics.desc} Fiabilité : ${avionics.reliability}/5 · ${avionics.advanced ? 'qualifiée habitée/lointain' : 'missions automatiques proches'}.` : '');
     set('upper-desc', upper ? `${upper.desc} Masse à vide : ${number(upper.dry)} kg · poussée : ${upper.thrust} kN.` : 'Un étage supérieur ajoute du delta-v après la séparation du premier étage.');
   }
@@ -484,6 +539,13 @@
 
   function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
 
+  function setLaunchProgress(value, label) {
+    const bounded = Math.max(0, Math.min(100, value));
+    $('launch-progress-fill').style.width = `${bounded}%`;
+    $('launch-progress-text').textContent = `${Math.round(bounded)}%`;
+    $('launch-stage-label').textContent = label;
+  }
+
   async function launch() {
     const result = update();
     if (!result || !result.complete) return;
@@ -498,6 +560,7 @@
     const overlayRocket = $('overlay-rocket');
     overlayRocket.className = 'overlay-rocket';
     overlayRocket.innerHTML = buildRocketSvg(result);
+    setLaunchProgress(0, 'Préparation du vol');
     const addLog = (html) => {
       const item = document.createElement('li');
       item.innerHTML = html;
@@ -515,29 +578,42 @@
         addLog(`✖ ${check.label} — <em>${check.detail}</em>`);
         await sleep(300);
       }
+      setLaunchProgress(100, 'Diagnostic terminé');
       showResult(false, result);
       return;
     }
 
     addLog('⏱️ Compte à rebours… 3… 2… 1…');
+    setLaunchProgress(8, 'Compte à rebours');
     await sleep(700);
     addLog(`🔥 Allumage ! Poussée ${number(result.liftoffThrust)} kN · masse ${number(Math.round(result.liftoffMass))} kg · achat neuf ${money(result.cost)}.`);
+    setLaunchProgress(18, 'Allumage des moteurs');
     overlayRocket.classList.add('ignited');
     $('rocket').classList.add('ignited');
     await sleep(450);
     overlayRocket.classList.add('fly');
     $('rocket').classList.add('liftoff');
+    setLaunchProgress(28, 'Décollage');
     await sleep(1300);
 
     let cumulative = 0;
-    for (const stage of result.stages) {
+    for (const [index, stage] of result.stages.entries()) {
       cumulative += stage.dv;
+      if (index > 0) {
+        overlayRocket.classList.add('stage-separation');
+        setLaunchProgress(28 + (index / result.stages.length) * 62, `Séparation · ${stage.name}`);
+        await sleep(220);
+        overlayRocket.classList.remove('stage-separation');
+      }
+      setLaunchProgress(28 + ((index + 1) / result.stages.length) * 62, stage.name);
       addLog(`🛰️ <strong>${stage.name}</strong> : +${number(Math.round(stage.dv))} m/s · cumul ${number(Math.round(cumulative))} m/s.`);
       await sleep(750);
     }
+    setLaunchProgress(94, 'Vérification de la trajectoire');
     addLog(`🎯 Delta-v total : <strong>${number(Math.round(result.totalDv))} m/s</strong> · objectif ${number(currentMission.deltaV)} m/s.`);
     await sleep(500);
     addLog(`✅ <strong>${DATA.payloads[currentMission.payload].name}</strong> délivré avec succès !`);
+    setLaunchProgress(100, 'Mission accomplie');
     showResult(true, result);
   }
 
@@ -579,6 +655,8 @@
     }
     $('btn-close-overlay').classList.remove('hidden');
     $('btn-close-overlay').innerHTML = success ? 'Retour aux missions <span>→</span>' : 'Corriger mon design <span>↩</span>';
+    const closeButton = $('btn-close-overlay');
+    if (typeof closeButton.focus === 'function') closeButton.focus();
     $('reputation').textContent = number(progress.reputation);
   }
 
@@ -588,6 +666,8 @@
     return 100 + Math.round(budgetSaved) + Math.round(dvMargin / 100) + result.reliability * 10;
   }
 
+  $('btn-compare-save').addEventListener('click', saveComparison);
+  $('btn-compare-clear').addEventListener('click', clearComparison);
   $('btn-export').addEventListener('click', exportDesign);
   $('btn-import').addEventListener('click', importDesign);
 
@@ -601,12 +681,14 @@
     $('mission-select').classList.remove('hidden');
     currentMission = null;
     design = null;
+    comparisonDesign = null;
     renderMissions();
   });
 
   $('btn-launch').addEventListener('click', launch);
 
-  $('btn-close-overlay').addEventListener('click', () => {
+  function closeLaunchOverlay() {
+    if ($('launch-overlay').classList.contains('hidden') || $('btn-close-overlay').classList.contains('hidden')) return;
     $('launch-overlay').classList.add('hidden');
     $('rocket').classList.remove('liftoff', 'ignited');
     if (lastLaunchSucceeded) {
@@ -614,9 +696,18 @@
       $('mission-select').classList.remove('hidden');
       currentMission = null;
       design = null;
+      comparisonDesign = null;
     }
     renderMissions();
-  });
+  }
+
+  $('btn-close-overlay').addEventListener('click', closeLaunchOverlay);
+
+  if (typeof document.addEventListener === 'function') {
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') closeLaunchOverlay();
+    });
+  }
 
   $('btn-reset').addEventListener('click', () => {
     if (confirm('Effacer toute la progression (missions réussies et réputation) ?')) {
