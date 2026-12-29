@@ -66,4 +66,4 @@ node test/progression.test.js  # 5+ options, budgets, achats, verrous et diversi
 node test/smoke.test.js        # parcours complet de l'interface SVG avec DOM simulé
 ```
 
-Le workflow GitHub Actions `.github/workflows/ci.yml` exécute `node test/run.js` sur Node.js 20 pour les branches `main`, `vibe/**` et les pull requests.
+Le workflow GitHub Actions `.github/workflows/ci.yml` exécute `node test/run.js` sur Node.js 24 pour les branches `main`, `vibe/**` et les pull requests.
