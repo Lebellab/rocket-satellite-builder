@@ -3,67 +3,155 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Rocket Satellite Builder</title>
+  <meta name="theme-color" content="#080d1d">
+  <title>Rocket Satellite Builder — Astra Nova</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div class="space-backdrop" aria-hidden="true">
+    <div class="stars stars-a"></div>
+    <div class="stars stars-b"></div>
+    <div class="nebula"></div>
+  </div>
+
   <header class="topbar">
-    <h1>🚀 Rocket Satellite Builder</h1>
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">🚀</div>
+      <div>
+        <h1>ROCKET <span>SATELLITE</span> BUILDER</h1>
+        <p>Conçois. Achète. Lance. Recommence.</p>
+      </div>
+    </div>
     <div class="topbar-right">
-      <span id="reputation" class="reputation">⭐ Réputation : 0</span>
-      <button id="btn-reset" class="btn btn-ghost" title="Effacer la progression">Réinitialiser</button>
+      <div class="reputation-card" title="La réputation débloque les contrats">
+        <span class="reputation-icon">★</span>
+        <div><small>RÉPUTATION</small><strong id="reputation">0</strong></div>
+      </div>
+      <button id="btn-reset" class="icon-button" title="Effacer la progression" aria-label="Réinitialiser la progression">↺</button>
     </div>
   </header>
 
   <main>
-    <section id="mission-select">
-      <h2>Choisis ta mission</h2>
-      <p class="hint">Les missions se débloquent dans l'ordre. Chaque succès rapporte de la réputation.</p>
+    <section id="mission-select" class="screen">
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">CARRIÈRE · 15 CONTRATS</span>
+          <h2>Choisis ta prochaine mission</h2>
+          <p class="hint">Chaque contrat possède son propre budget. Toutes les pièces sont achetées neuves pour chaque lancement.</p>
+        </div>
+        <div id="career-progress" class="career-progress"></div>
+      </div>
+      <div class="mission-tools">
+        <div class="legend"><span><i class="legend-dot available"></i>Disponible</span><span><i class="legend-dot done"></i>Réussie</span><span><i class="legend-dot locked"></i>Verrouillée</span></div>
+        <label class="mission-filter-label" for="mission-filter">Filtrer
+          <select id="mission-filter">
+            <option value="all">Toutes les missions</option>
+            <option value="available">Disponibles</option>
+            <option value="completed">Réussies</option>
+            <option value="phase-1">Phase 1</option>
+            <option value="phase-2">Phase 2</option>
+            <option value="phase-3">Phase 3</option>
+          </select>
+        </label>
+      </div>
       <div id="mission-grid" class="mission-grid"></div>
     </section>
 
-    <section id="hangar" class="hidden">
-      <button id="btn-back" class="btn btn-ghost">← Toutes les missions</button>
+    <section id="hangar" class="screen hidden">
+      <div class="hangar-toolbar">
+        <button id="btn-back" class="btn btn-ghost">← <span>Missions</span></button>
+        <div id="tech-banner" class="tech-banner"></div>
+      </div>
+
       <div class="hangar-layout">
         <aside class="panel mission-brief">
+          <span class="eyebrow">BRIEF DE VOL</span>
           <h2 id="brief-title"></h2>
-          <p id="brief-desc"></p>
+          <p id="brief-desc" class="brief-desc"></p>
           <ul id="brief-constraints" class="constraints"></ul>
-          <h3>Vérifications</h3>
+
+          <div class="budget-card">
+            <div class="budget-heading"><span>💳 BUDGET DE MISSION</span><strong id="budget-text"></strong></div>
+            <div class="budget-track"><div id="budget-fill" class="budget-fill"></div></div>
+            <p class="budget-note">Nouvel achat à chaque niveau · aucun stock reporté</p>
+          </div>
+
+          <details class="invoice">
+            <summary>Voir la facture des pièces <span>▾</span></summary>
+            <div id="invoice" class="invoice-lines"></div>
+          </details>
+
+          <details class="share-panel">
+            <summary>Exporter / importer un design <span>▾</span></summary>
+            <label class="sr-only" for="design-code">Code de design</label>
+            <textarea id="design-code" rows="3" spellcheck="false" placeholder="Le code RSB1 du design apparaîtra ici"></textarea>
+            <div class="share-actions">
+              <button id="btn-export" class="btn btn-ghost" type="button">Exporter</button>
+              <button id="btn-import" class="btn btn-ghost" type="button">Importer</button>
+            </div>
+            <p id="share-feedback" class="share-feedback" aria-live="polite"></p>
+          </details>
+
+          <details class="comparison-panel">
+            <summary>Comparer avec un design alternatif <span>▾</span></summary>
+            <div class="comparison-actions">
+              <button id="btn-compare-save" class="btn btn-ghost" type="button">Figer l’actuel</button>
+              <button id="btn-compare-clear" class="btn btn-ghost" type="button">Effacer</button>
+            </div>
+            <div id="comparison-content" class="comparison-content" aria-live="polite"></div>
+          </details>
+
+          <div class="checklist-heading"><h3>Vérifications de vol</h3><span id="design-status" class="status-pill"></span></div>
           <ul id="checklist" class="checklist"></ul>
         </aside>
 
         <div class="panel pad">
+          <div class="pad-header"><span class="live-dot"></span><span>PAS DE TIR · KOUROU</span><span id="pad-code" class="pad-code">ASTRA NOVA</span></div>
           <div id="rocket-scene" class="rocket-scene">
-            <div id="rocket" class="rocket"></div>
-            <div class="ground"></div>
+            <div class="scene-orbit orbit-one" aria-hidden="true"></div>
+            <div class="scene-orbit orbit-two" aria-hidden="true"></div>
+            <div class="launch-tower" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <div id="rocket" class="rocket" aria-live="polite"></div>
+            <div class="ground" aria-hidden="true"><div class="ground-line"></div><div class="pad-mark">01</div></div>
           </div>
           <div id="stats" class="stats"></div>
-          <button id="btn-launch" class="btn btn-launch">🚀 Lancer la mission</button>
+          <details class="flight-details">
+            <summary>Détail des étages et des masses <span>▾</span></summary>
+            <div id="flight-detail-content" class="flight-detail-content"></div>
+          </details>
+          <button id="btn-launch" class="btn btn-launch"><span class="launch-icon">🚀</span><span>Lancer la mission</span><span class="launch-arrow">↗</span></button>
+          <p class="purchase-note">Chaque lancement chiffre un achat neuf de toutes les pièces sélectionnées.</p>
         </div>
 
         <aside class="panel parts-picker">
-          <h2>Hangar</h2>
+          <div class="panel-heading"><div><span class="eyebrow">CONFIGURATEUR</span><h2>Hangar</h2></div><span id="parts-count" class="parts-count"></span></div>
+          <p class="panel-subtitle">5 options de base par catégorie · les pièces 🔒 se débloquent avec les missions.</p>
           <div id="pickers"></div>
         </aside>
       </div>
     </section>
   </main>
 
-  <div id="launch-overlay" class="overlay hidden">
+  <div id="launch-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="launch-title">
     <div class="overlay-content">
+      <span class="eyebrow">SÉQUENCE DE LANCEMENT</span>
       <h2 id="launch-title">Lancement en cours…</h2>
-      <div class="overlay-rocket-wrap">
-        <div id="overlay-rocket" class="overlay-rocket">🚀</div>
+      <div class="overlay-visual">
+        <div class="overlay-orbit" aria-hidden="true"></div>
+        <div id="overlay-rocket" class="overlay-rocket" aria-hidden="true"></div>
+        <div class="overlay-ground" aria-hidden="true"></div>
       </div>
-      <ul id="launch-log" class="launch-log"></ul>
-      <div id="launch-result" class="launch-result hidden"></div>
-      <button id="btn-close-overlay" class="btn hidden">Fermer</button>
+      <div class="launch-progress-header"><span id="launch-stage-label">Préparation du vol</span><strong id="launch-progress-text">0%</strong></div>
+      <div class="launch-progress-track" aria-hidden="true"><div id="launch-progress-fill"></div></div>
+      <ul id="launch-log" class="launch-log" aria-live="polite" aria-relevant="additions"></ul>
+      <div id="launch-result" class="launch-result hidden" role="status" aria-live="polite"></div>
+      <button id="btn-close-overlay" class="btn hidden" type="button">Retour aux missions <span>→</span></button>
     </div>
   </div>
 
   <script src="data.js"></script>
   <script src="physics.js"></script>
+  <script src="design-codec.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

@@ -7,6 +7,14 @@ const Physics = (() => {
     return list.find((x) => x.id === id) || null;
   }
 
+  function isUnlocked(part, mission) {
+    return Boolean(part && (!part.unlock || part.unlock <= mission.id));
+  }
+
+  function availableParts(list, mission) {
+    return list.filter((part) => isUnlocked(part, mission));
+  }
+
   function evaluateDesign(design, mission, data) {
     const engine = findById(data.engines, design.engineId);
     const tank = findById(data.tanks, design.tankId);
@@ -16,17 +24,12 @@ const Physics = (() => {
     const upper = design.upperStageId ? findById(data.upperStages, design.upperStageId) : null;
     const payload = data.payloads[mission.payload];
 
-    const errors = [];
-    if (!engine || !tank || !fairing || !avionics) {
-      return { complete: false, errors: ['Design incomplet : moteur, réservoir, coiffe et avionique sont obligatoires.'] };
-    }
-    if (!engine.main) {
-      errors.push("L'Ion-Drive ne peut pas être le moteur principal : sa poussée est insuffisante pour quitter le pas de tir.");
+    if (!engine || !tank || !fairing || !avionics || !payload) {
+      return { complete: false, errors: ['Design incomplet : moteur, réservoir, coiffe, avionique et charge utile sont obligatoires.'] };
     }
 
-    const nTanks = design.tankCount;
-    const nBoost = booster ? design.boosterCount : 0;
-
+    const nTanks = Math.max(1, Math.min(4, Math.round(design.tankCount || 1)));
+    const nBoost = booster ? Math.max(0, Math.min(4, Math.round(design.boosterCount || 0))) : 0;
     const tanksDry = nTanks * tank.dry;
     const tanksFuel = nTanks * tank.fuel;
     const boostersDry = nBoost * (booster ? booster.dry : 0);
@@ -34,32 +37,55 @@ const Physics = (() => {
     const upperDry = upper ? upper.dry : 0;
     const upperFuel = upper ? upper.fuel : 0;
 
-    const cost =
-      engine.price +
-      nTanks * tank.price +
-      nBoost * (booster ? booster.price : 0) +
-      fairing.price +
-      avionics.price +
-      (upper ? upper.price : 0) +
-      payload.price;
+    const purchases = [
+      { id: 'engine', label: engine.name, quantity: 1, unitPrice: engine.price, total: engine.price },
+      { id: 'tanks', label: tank.name, quantity: nTanks, unitPrice: tank.price, total: nTanks * tank.price },
+      { id: 'boosters', label: booster ? booster.name : null, quantity: nBoost, unitPrice: booster ? booster.price : 0, total: nBoost * (booster ? booster.price : 0) },
+      { id: 'fairing', label: fairing.name, quantity: 1, unitPrice: fairing.price, total: fairing.price },
+      { id: 'avionics', label: avionics.name, quantity: 1, unitPrice: avionics.price, total: avionics.price },
+      { id: 'upper', label: upper ? upper.name : null, quantity: upper ? 1 : 0, unitPrice: upper ? upper.price : 0, total: upper ? upper.price : 0 },
+      { id: 'payload', label: payload.name, quantity: 1, unitPrice: payload.price, total: payload.price },
+    ].filter((purchase) => purchase.quantity > 0);
 
+    const cost = purchases.reduce((sum, purchase) => sum + purchase.total, 0);
+    const budgetRemaining = mission.budget - cost;
     const height = nTanks * tank.height + FIXED_HEIGHT;
-    const diameter = tank.diameter;
+    const diameter = Math.max(tank.diameter, fairing.diameter);
 
     let mass = engine.mass + tanksDry + tanksFuel + boostersDry + boostersFuel +
       fairing.mass + avionics.mass + payload.mass + upperDry + upperFuel;
     const liftoffMass = mass;
-
+    const massBreakdown = {
+      engine: engine.mass,
+      tanksDry,
+      tanksFuel,
+      boostersDry,
+      boostersFuel,
+      fairing: fairing.mass,
+      avionics: avionics.mass,
+      payload: payload.mass,
+      upperDry,
+      upperFuel,
+    };
     const liftoffThrust = engine.thrust + nBoost * (booster ? booster.thrust : 0);
     const twr = (liftoffThrust * 1000) / (liftoffMass * G0);
-
     const stages = [];
 
     if (nBoost > 0) {
       const before = mass;
       mass -= boostersFuel;
       const dv = booster.isp * G0 * Math.log(before / mass);
-      stages.push({ name: `Boosters (${nBoost}× ${booster.name})`, dv, massBefore: before, massAfter: mass });
+      stages.push({
+        name: `Boosters (${nBoost}× ${booster.name})`,
+        type: 'boosters',
+        dv,
+        isp: booster.isp,
+        thrust: nBoost * booster.thrust,
+        fuel: boostersFuel,
+        jettisoned: boostersDry,
+        massBefore: before,
+        massAfter: mass,
+      });
       mass -= boostersDry;
     }
 
@@ -67,7 +93,17 @@ const Physics = (() => {
       const before = mass;
       mass -= tanksFuel;
       const dv = engine.isp * G0 * Math.log(before / mass);
-      stages.push({ name: `Étage principal (${engine.name} + ${nTanks}× ${tank.name})`, dv, massBefore: before, massAfter: mass });
+      stages.push({
+        name: `Étage principal (${engine.name} + ${nTanks}× ${tank.name})`,
+        type: 'core',
+        dv,
+        isp: engine.isp,
+        thrust: engine.thrust,
+        fuel: tanksFuel,
+        jettisoned: engine.mass + tanksDry + fairing.mass,
+        massBefore: before,
+        massAfter: mass,
+      });
       mass -= engine.mass + tanksDry + fairing.mass;
     }
 
@@ -75,10 +111,31 @@ const Physics = (() => {
       const before = mass;
       mass -= upperFuel;
       const dv = upper.isp * G0 * Math.log(before / mass);
-      stages.push({ name: `Étage supérieur (${upper.name})`, dv, massBefore: before, massAfter: mass });
+      stages.push({
+        name: `Étage supérieur (${upper.name})`,
+        type: 'upper',
+        dv,
+        isp: upper.isp,
+        thrust: upper.thrust,
+        fuel: upperFuel,
+        jettisoned: 0,
+        massBefore: before,
+        massAfter: mass,
+      });
     }
 
-    const totalDv = stages.reduce((sum, s) => sum + s.dv, 0);
+    let cumulativeDv = 0;
+    const flightStages = stages.map((stage) => {
+      cumulativeDv += stage.dv;
+      return {
+        ...stage,
+        cumulativeDv,
+        massRatio: stage.massBefore / stage.massAfter,
+      };
+    });
+    const totalDv = cumulativeDv;
+    const lockedParts = [engine, tank, booster, fairing, avionics, upper]
+      .filter((part) => part && !isUnlocked(part, mission));
 
     const checks = [
       {
@@ -86,8 +143,8 @@ const Physics = (() => {
         label: `Budget : ${cost.toFixed(1)} M€ / ${mission.budget} M€`,
         ok: cost <= mission.budget,
         detail: cost <= mission.budget
-          ? `Il te reste ${(mission.budget - cost).toFixed(1)} M€.`
-          : `Dépassement de ${(cost - mission.budget).toFixed(1)} M€. Retire des pièces ou choisis moins cher.`,
+          ? `Achat neuf de toutes les pièces. Reste ${budgetRemaining.toFixed(1)} M€ sur le budget de cette mission.`
+          : `Dépassement de ${Math.abs(budgetRemaining).toFixed(1)} M€. Le budget est propre à la mission : retire des pièces ou choisis moins cher.`,
       },
       {
         id: 'height',
@@ -97,9 +154,9 @@ const Physics = (() => {
       },
       {
         id: 'diameter',
-        label: `Diamètre : ${diameter} m / ${mission.maxDiameter} m`,
+        label: `Diamètre au sol : ${diameter} m / ${mission.maxDiameter} m`,
         ok: diameter <= mission.maxDiameter,
-        detail: diameter <= mission.maxDiameter ? 'Diamètre conforme.' : 'Trop large pour le pas de tir : choisis des réservoirs plus étroits.',
+        detail: diameter <= mission.maxDiameter ? 'Le maître-couple réservoir/coiffe respecte le pas de tir.' : 'Trop large pour le pas de tir : réduis le diamètre du réservoir ou de la coiffe.',
       },
       {
         id: 'fairing',
@@ -108,10 +165,18 @@ const Physics = (() => {
         detail: fairing.diameter >= payload.diameter ? 'La charge utile rentre dans la coiffe.' : `La charge utile (${payload.name}) est trop large pour cette coiffe.`,
       },
       {
+        id: 'fairingMatch',
+        label: `Adaptation coiffe/réservoir : ${fairing.diameter} m ≥ ${tank.diameter} m`,
+        ok: fairing.diameter >= tank.diameter,
+        detail: fairing.diameter >= tank.diameter
+          ? 'La coiffe couvre correctement le diamètre du réservoir.'
+          : 'La coiffe est plus étroite que le réservoir : choisis une coiffe compatible ou un réservoir plus fin.',
+      },
+      {
         id: 'avionics',
         label: mission.advanced ? 'Avionique avancée requise' : 'Avionique de base suffisante',
         ok: !mission.advanced || avionics.advanced,
-        detail: !mission.advanced || avionics.advanced ? 'Avionique conforme à la mission.' : 'Cette mission exige l\'avionique avancée (habitée ou lointaine).',
+        detail: !mission.advanced || avionics.advanced ? `Avionique conforme · fiabilité ${avionics.reliability || 1}/5.` : 'Cette mission exige une avionique avancée (habitée ou lointaine).',
       },
       {
         id: 'twr',
@@ -138,27 +203,55 @@ const Physics = (() => {
       });
     }
 
-    const success = checks.every((c) => c.ok);
+    if (lockedParts.length > 0) {
+      checks.unshift({
+        id: 'tech',
+        label: 'Technologies autorisées pour ce niveau',
+        ok: false,
+        detail: `${lockedParts.map((part) => `${part.name} (mission ${part.unlock})`).join(', ')} : pièce(s) pas encore débloquée(s) pour cette mission.`,
+      });
+    }
+
+    const success = checks.every((check) => check.ok);
 
     return {
       complete: true,
       success,
       checks,
       cost,
+      budgetRemaining,
+      purchases,
+      purchaseRequired: true,
       height,
       diameter,
       twr,
       totalDv,
       liftoffMass,
       liftoffThrust,
-      stages,
+      stages: flightStages,
+      massBreakdown,
       finalMass: mass,
+      reliability: avionics.reliability || 1,
       parts: { engine, tank, booster, fairing, avionics, upper, payload },
       counts: { nTanks, nBoost },
     };
   }
 
-  return { evaluateDesign, MIN_TWR, G0 };
+  function unlocksAt(missionId, data) {
+    const categories = [
+      ['engines', 'Moteurs'],
+      ['tanks', 'Réservoirs'],
+      ['boosters', 'Boosters'],
+      ['fairings', 'Coiffes'],
+      ['avionics', 'Avioniques'],
+      ['upperStages', 'Étages supérieurs'],
+    ];
+    return categories.flatMap(([key, label]) => data[key]
+      .filter((part) => part.unlock === missionId)
+      .map((part) => ({ category: label, part })));
+  }
+
+  return { evaluateDesign, availableParts, isUnlocked, unlocksAt, MIN_TWR, G0 };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {

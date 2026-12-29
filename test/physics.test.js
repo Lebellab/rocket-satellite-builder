@@ -19,13 +19,14 @@ function check(missionId, design, expectSuccess, label) {
 
 const base = { engineId: 'mistral9', tankId: 'tankM', tankCount: 1, boosterId: null, boosterCount: 0, fairingId: 'fair2', avionicsId: 'avioBase', upperStageId: 'cryo' };
 
-check(1, { ...base }, true, 'Mistral9+TankM+Cryo');
+check(1, { ...base }, false, 'Coiffe Fairing-2m incompatible avec Tank-M');
+check(1, { ...base, fairingId: 'fair3' }, true, 'Mistral9+TankM+Fairing-3m+Cryo');
 check(1, { ...base, engineId: 'kestrel', tankId: 'tankS', tankCount: 2 }, false, 'Kestrel+2xTankS sans booster (TWR)');
 check(1, { ...base, engineId: 'kestrel', tankId: 'tankS', tankCount: 2, boosterId: 'boostS', boosterCount: 1 }, true, 'Kestrel+2xTankS+BoosterS');
 check(2, { ...base, engineId: 'kestrel', tankId: 'tankS' }, true, 'Kestrel+TankS+Cryo');
 check(2, { ...base, engineId: 'phoenix', tankId: 'tankXL', tankCount: 4, boosterId: 'boostM', boosterCount: 4, fairingId: 'fair5', upperStageId: 'cryoLourd' }, false, 'config hors budget/taille');
 check(3, { ...base, tankCount: 3, boosterId: 'boostS', boosterCount: 2, fairingId: 'fair3' }, true, 'Mistral9+3xTankM+2xBoosterS+Cryo');
-check(5, { ...base, engineId: 'vulcain', tankId: 'tankL', tankCount: 2, boosterId: 'boostM', boosterCount: 2, fairingId: 'fair3', avionicsId: 'avioAdv' }, true, 'Vulcain+2xTankL+2xBoosterM+Cryo');
+check(5, { ...base, engineId: 'vulcain', tankId: 'tankL', tankCount: 2, boosterId: 'boostM', boosterCount: 2, fairingId: 'fair4', avionicsId: 'avioAdv' }, true, 'Vulcain+2xTankL+2xBoosterM+Fairing-4m+Cryo');
 
 // Balayage exhaustif : solution de coût minimum par mission
 console.log('\n--- Coût minimum d\'une solution par mission ---');
