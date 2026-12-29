@@ -1,68 +1,99 @@
 (() => {
-  const STORAGE_KEY = 'rsb-progress-v1';
-  const PX_PER_METER = 4;
+  const STORAGE_KEY = 'rsb-progress-v2';
+  const LEGACY_STORAGE_KEY = 'rsb-progress-v1';
 
   let progress = loadProgress();
   let currentMission = null;
-  let design = defaultDesign();
+  let design = null;
+  let lastLaunchSucceeded = false;
 
   const $ = (id) => document.getElementById(id);
+  const number = (value) => Number(value).toLocaleString('fr-FR');
+  const money = (value) => `${Number(value).toFixed(1)} M€`;
+  const findById = (list, id) => list.find((item) => item.id === id) || null;
 
   function loadProgress() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-      if (saved && typeof saved.unlocked === 'number') return saved;
-    } catch (e) { /* stockage indisponible */ }
+    for (const key of [STORAGE_KEY, LEGACY_STORAGE_KEY]) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(key));
+        if (saved && typeof saved.unlocked === 'number') {
+          return {
+            unlocked: saved.unlocked,
+            completed: Array.isArray(saved.completed) ? saved.completed : [],
+            reputation: Number(saved.reputation) || 0,
+          };
+        }
+      } catch (e) {}
+    }
     return { unlocked: 1, completed: [], reputation: 0 };
   }
 
   function saveProgress() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(progress)); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(progress)); } catch (e) {}
   }
 
-  function defaultDesign() {
+  function defaultDesign(mission) {
+    const engines = Physics.availableParts(DATA.engines.filter((engine) => engine.main), mission);
+    const tanks = Physics.availableParts(DATA.tanks, mission);
+    const fairings = Physics.availableParts(DATA.fairings, mission);
+    const avionics = Physics.availableParts(DATA.avionics, mission);
+    const payload = DATA.payloads[mission.payload];
+    const fairing = fairings.find((item) => item.diameter >= payload.diameter) || fairings[0];
+    const avionicsChoice = mission.advanced
+      ? avionics.find((item) => item.advanced) || avionics[0]
+      : avionics.slice().sort((a, b) => a.price - b.price)[0];
     return {
-      engineId: 'kestrel',
-      tankId: 'tankS',
+      engineId: (findById(engines, 'kestrel') || engines[0]).id,
+      tankId: (findById(tanks, 'tankS') || tanks[0]).id,
       tankCount: 1,
       boosterId: null,
       boosterCount: 0,
-      fairingId: 'fair2',
-      avionicsId: 'avioBase',
+      fairingId: fairing.id,
+      avionicsId: avionicsChoice.id,
       upperStageId: null,
     };
   }
 
-  function findById(list, id) { return list.find((x) => x.id === id) || null; }
-
-  /* ---------- Écran des missions ---------- */
-
   function renderMissions() {
     const grid = $('mission-grid');
     grid.innerHTML = '';
+    const completedCount = progress.completed.length;
+    $('career-progress').innerHTML = `
+      <div class="progress-label"><span>Progression de carrière</span><strong>${completedCount}/${DATA.missions.length}</strong></div>
+      <div class="progress-track"><i style="width:${(completedCount / DATA.missions.length) * 100}%"></i></div>
+    `;
+
     for (const mission of DATA.missions) {
       const locked = mission.id > progress.unlocked;
       const completed = progress.completed.includes(mission.id);
-      const card = document.createElement('div');
-      card.className = 'mission-card' + (locked ? ' locked' : '') + (completed ? ' completed' : '');
       const payload = DATA.payloads[mission.payload];
+      const unlockCount = mission.id === 1 ? 0 : Physics.unlocksAt(mission.id, DATA).length;
+      const card = document.createElement('div');
+      card.className = `mission-card phase-${mission.phase}${locked ? ' locked' : ''}${completed ? ' completed' : ''}`;
       card.innerHTML = `
-        <span class="badge ${completed ? 'done' : locked ? 'lock' : ''}">${completed ? '✔ Réussie' : locked ? '🔒 Verrouillée' : ''}</span>
-        <div class="icon">${mission.icon}</div>
-        <h3>Mission ${mission.id} — ${mission.name}</h3>
-        <div class="meta">${payload.name} · Δv ${mission.deltaV.toLocaleString('fr-FR')} m/s · Budget ${mission.budget} M€</div>
+        <div class="mission-card-top">
+          <span class="mission-number">CONTRAT ${String(mission.id).padStart(2, '0')} · PHASE ${mission.phase}</span>
+          <span class="badge ${completed ? 'done' : locked ? 'lock' : 'available'}">${completed ? '✔ Réussie' : locked ? '🔒 Verrouillée' : 'Disponible'}</span>
+        </div>
+        <div class="mission-icon">${mission.icon}</div>
+        <h3>${mission.name}</h3>
+        <div class="mission-payload">${payload.icon} ${payload.name} · ${number(payload.mass)} kg</div>
+        <div class="mission-tags">
+          <span class="tag budget">💳 ${mission.budget} M€</span>
+          <span class="tag dv">Δv ${number(mission.deltaV)} m/s</span>
+          <span class="tag">📏 ${mission.maxHeight} m</span>
+          ${unlockCount ? `<span class="tag">✨ +${unlockCount} tech</span>` : ''}
+        </div>
       `;
-      if (!locked) {
-        card.addEventListener('click', () => openMission(mission));
-      }
+      if (!locked) card.addEventListener('click', () => openMission(mission));
       grid.appendChild(card);
     }
-    $('reputation').textContent = `⭐ Réputation : ${progress.reputation}`;
+    $('reputation').textContent = number(progress.reputation);
   }
 
   function openMission(mission) {
     currentMission = mission;
-    design = defaultDesign();
+    design = defaultDesign(mission);
     $('mission-select').classList.add('hidden');
     $('hangar').classList.remove('hidden');
     renderBrief();
@@ -71,53 +102,60 @@
   }
 
   function renderBrief() {
-    const m = currentMission;
-    const payload = DATA.payloads[m.payload];
-    $('brief-title').textContent = `${m.icon} Mission ${m.id} — ${m.name}`;
-    $('brief-desc').textContent = m.desc;
+    const mission = currentMission;
+    const payload = DATA.payloads[mission.payload];
+    const unlocks = mission.id === 1 ? [] : Physics.unlocksAt(mission.id, DATA);
+    $('brief-title').textContent = `${mission.icon} ${mission.name}`;
+    $('brief-desc').textContent = mission.desc;
+    $('pad-code').textContent = `CONTRAT ${String(mission.id).padStart(2, '0')}`;
     $('brief-constraints').innerHTML = `
-      <li>🎯 Charge utile imposée : <strong>${payload.name}</strong> (${payload.mass.toLocaleString('fr-FR')} kg, Ø ${payload.diameter} m)</li>
-      <li>🧮 Delta-v requis : <strong>${m.deltaV.toLocaleString('fr-FR')} m/s</strong> (pertes incluses)</li>
-      <li>💰 Budget max : <strong>${m.budget} M€</strong> (charge utile comprise)</li>
-      <li>📏 Taille max : <strong>${m.maxHeight} m</strong> de haut, <strong>${m.maxDiameter} m</strong> de diamètre</li>
-      <li>🖥️ Avionique : <strong>${m.advanced ? 'avancée requise' : 'de base suffisante'}</strong></li>
+      <li>🎯 <span>Charge utile imposée<br><strong>${payload.name}</strong> · ${number(payload.mass)} kg · Ø ${payload.diameter} m</span></li>
+      <li>🧮 <span>Delta-v requis<br><strong>${number(mission.deltaV)} m/s</strong> · pertes incluses</span></li>
+      <li>💳 <span>Budget contractuel<br><strong>${mission.budget} M€</strong> · pièces et charge utile comprises</span></li>
+      <li>📏 <span>Encombrement maximal<br><strong>${mission.maxHeight} m</strong> de haut · <strong>${mission.maxDiameter} m</strong> de diamètre</span></li>
+      <li>🖥️ <span>Qualification requise<br><strong>${mission.advanced ? 'Avionique avancée' : 'Avionique de base suffisante'}</strong></span></li>
     `;
+    $('tech-banner').innerHTML = unlocks.length
+      ? `<strong>✨ Nouvelles technologies :</strong>${unlocks.map((unlock) => `<span class="tech-chip">${unlock.part.name}</span>`).join('')}`
+      : `<span>Niveau technologique ${mission.id} · 5 options de base par catégorie</span>`;
   }
-
-  /* ---------- Hangar : sélecteurs ---------- */
 
   function renderPickers() {
     const container = $('pickers');
     container.innerHTML = '';
+    $('parts-count').textContent = '6 catégories · 5+ options';
 
     container.appendChild(selectGroup('Moteur principal', 'engineId',
-      DATA.engines.filter((e) => e.main),
-      (e) => `${e.name} — ${e.thrust} kN, Isp ${e.isp} s, ${e.price} M€`,
+      DATA.engines.filter((engine) => engine.main),
+      (engine) => `${engine.name} · ${engine.thrust} kN · Isp ${engine.isp}s · ${money(engine.price)}`,
       'engine-desc'));
 
-    const tankGroup = selectGroup('Réservoirs (même diamètre, empilés)', 'tankId', DATA.tanks,
-      (t) => `${t.name} — carburant ${t.fuel.toLocaleString('fr-FR')} kg, Ø ${t.diameter} m, h ${t.height} m, ${t.price} M€`,
-      'tank-desc');
-    tankGroup.appendChild(numberGroup('Nombre de réservoirs', 'tankCount', 1, 4));
+    const tankGroup = document.createElement('div');
+    tankGroup.appendChild(selectGroup('Réservoirs', 'tankId', DATA.tanks,
+      (tank) => `${tank.name} · ${number(tank.fuel)} kg · Ø ${tank.diameter}m · ${money(tank.price)}`,
+      'tank-desc'));
+    tankGroup.appendChild(numberGroup('Quantité de réservoirs', 'tankCount', 1, 4));
     container.appendChild(tankGroup);
 
     const boosterGroup = document.createElement('div');
-    boosterGroup.appendChild(selectGroup('Boosters (largués en vol)', 'boosterId',
-      [{ id: '', name: 'Aucun' }, ...DATA.boosters],
-      (b) => b.id === '' ? 'Aucun booster' : `${b.name} — ${b.thrust} kN, carburant ${b.fuel.toLocaleString('fr-FR')} kg, ${b.price} M€`,
+    boosterGroup.appendChild(selectGroup('Boosters', 'boosterId',
+      [{ id: '', name: 'Aucun booster', unlock: 1 }, ...DATA.boosters],
+      (booster) => booster.id === '' ? 'Aucun booster' : `${booster.name} · ${booster.thrust} kN · ${money(booster.price)}`,
       'booster-desc'));
-    boosterGroup.appendChild(numberGroup('Nombre de boosters', 'boosterCount', 0, 4));
+    boosterGroup.appendChild(numberGroup('Quantité de boosters', 'boosterCount', 0, 4));
     container.appendChild(boosterGroup);
 
     container.appendChild(selectGroup('Coiffe', 'fairingId', DATA.fairings,
-      (f) => `${f.name} — Ø ${f.diameter} m, ${f.mass} kg, ${f.price} M€`, 'fairing-desc'));
+      (fairing) => `${fairing.name} · Ø ${fairing.diameter}m · ${number(fairing.mass)} kg · ${money(fairing.price)}`,
+      'fairing-desc'));
 
     container.appendChild(selectGroup('Avionique', 'avionicsId', DATA.avionics,
-      (a) => `${a.name} — ${a.mass} kg, ${a.price} M€`, 'avionics-desc'));
+      (avionics) => `${avionics.name} · ${number(avionics.mass)} kg · ${money(avionics.price)} · ★${avionics.reliability}`,
+      'avionics-desc'));
 
-    container.appendChild(selectGroup('Étage supérieur (optionnel)', 'upperStageId',
-      [{ id: '', name: 'Aucun' }, ...DATA.upperStages],
-      (u) => u.id === '' ? "Pas d'étage supérieur" : `${u.name} — Isp ${u.isp} s, carburant ${u.fuel.toLocaleString('fr-FR')} kg, ${u.price} M€`,
+    container.appendChild(selectGroup('Étage supérieur', 'upperStageId',
+      [{ id: '', name: 'Aucun étage', unlock: 1 }, ...DATA.upperStages],
+      (upper) => upper.id === '' ? "Pas d'étage supérieur" : `${upper.name} · Isp ${upper.isp}s · ${number(upper.fuel)} kg · ${money(upper.price)}`,
       'upper-desc'));
   }
 
@@ -125,16 +163,25 @@
     const group = document.createElement('div');
     group.className = 'picker-group';
     const labelEl = document.createElement('label');
-    labelEl.textContent = label;
+    const available = options.filter((option) => Physics.isUnlocked(option, currentMission)).length;
+    labelEl.innerHTML = `<span>${label}</span><span>${available}/${options.length} dispos</span>`;
     const select = document.createElement('select');
-    for (const opt of options) {
-      const el = document.createElement('option');
-      el.value = opt.id;
-      el.textContent = format(opt);
-      select.appendChild(el);
+    select.setAttribute && select.setAttribute('aria-label', label);
+    for (const option of options) {
+      const element = document.createElement('option');
+      const unlocked = Physics.isUnlocked(option, currentMission);
+      element.value = option.id;
+      element.disabled = !unlocked;
+      element.textContent = `${format(option)}${unlocked ? '' : ` · 🔒 mission ${option.unlock}`}`;
+      select.appendChild(element);
     }
     select.value = design[key] || '';
     select.addEventListener('change', () => {
+      const selected = options.find((option) => option.id === select.value);
+      if (selected && !Physics.isUnlocked(selected, currentMission)) {
+        select.value = design[key] || '';
+        return;
+      }
       design[key] = select.value || null;
       if (key === 'boosterId' && !design.boosterId) design.boosterCount = 0;
       if (key === 'boosterId' && design.boosterId && design.boosterCount === 0) design.boosterCount = 2;
@@ -160,11 +207,11 @@
     input.max = max;
     input.value = design[key];
     input.addEventListener('change', () => {
-      let v = parseInt(input.value, 10);
-      if (isNaN(v)) v = min;
-      v = Math.max(min, Math.min(max, v));
-      input.value = v;
-      design[key] = v;
+      let value = parseInt(input.value, 10);
+      if (isNaN(value)) value = min;
+      value = Math.max(min, Math.min(max, value));
+      input.value = value;
+      design[key] = value;
       update();
     });
     group.appendChild(labelEl);
@@ -172,16 +219,18 @@
     return group;
   }
 
-  /* ---------- Évaluation en direct ---------- */
-
   function update() {
-    if (!currentMission) return;
+    if (!currentMission) return null;
     const result = Physics.evaluateDesign(design, currentMission, DATA);
     renderChecklist(result);
     renderStats(result);
+    renderBudget(result);
     renderRocket(result);
     renderPickerDescriptions();
     $('btn-launch').disabled = !result.complete;
+    const status = $('design-status');
+    status.className = `status-pill ${result.complete && result.success ? 'ready' : 'fix'}`;
+    status.textContent = result.complete && result.success ? 'Prêt au vol' : 'À corriger';
     return result;
   }
 
@@ -189,176 +238,205 @@
     const list = $('checklist');
     list.innerHTML = '';
     if (!result.complete) {
-      for (const err of result.errors) {
-        const li = document.createElement('li');
-        li.className = 'ko';
-        li.textContent = '✖ ' + err;
-        list.appendChild(li);
+      for (const error of result.errors) {
+        const item = document.createElement('li');
+        item.className = 'ko';
+        item.innerHTML = `<span class="check-icon">✖</span><span class="check-copy">${error}</span>`;
+        list.appendChild(item);
       }
       return;
     }
     for (const check of result.checks) {
-      const li = document.createElement('li');
-      li.className = check.ok ? 'ok' : 'ko';
-      li.innerHTML = `${check.ok ? '✔' : '✖'} ${check.label}<span class="detail">${check.detail}</span>`;
-      list.appendChild(li);
+      const item = document.createElement('li');
+      item.className = check.ok ? 'ok' : 'ko';
+      item.innerHTML = `<span class="check-icon">${check.ok ? '✔' : '✖'}</span><span class="check-copy">${check.label}<span class="detail">${check.detail}</span></span>`;
+      list.appendChild(item);
     }
   }
 
   function renderStats(result) {
     const stats = $('stats');
-    if (!result.complete) { stats.innerHTML = ''; return; }
-    const m = currentMission;
+    if (!result.complete) {
+      stats.innerHTML = '';
+      return;
+    }
+    const mission = currentMission;
     stats.innerHTML = `
-      <span class="${result.cost <= m.budget ? 'ok' : 'ko'}">💰 <strong>${result.cost.toFixed(1)} M€</strong> / ${m.budget} M€</span>
-      <span>⚖️ Masse au décollage : <strong>${Math.round(result.liftoffMass).toLocaleString('fr-FR')} kg</strong></span>
-      <span class="${result.twr >= Physics.MIN_TWR ? 'ok' : 'ko'}">⬆️ TWR : <strong>${result.twr.toFixed(2)}</strong></span>
-      <span class="${result.totalDv >= m.deltaV ? 'ok' : 'ko'}">🧮 Δv : <strong>${Math.round(result.totalDv).toLocaleString('fr-FR')}</strong> / ${m.deltaV.toLocaleString('fr-FR')} m/s</span>
+      <div class="stat-card ${result.cost <= mission.budget ? 'ok' : 'ko'}"><span class="stat-label">💳 Achat neuf</span><span class="stat-value">${money(result.cost)}</span></div>
+      <div class="stat-card"><span class="stat-label">⚖️ Masse au décollage</span><span class="stat-value">${number(Math.round(result.liftoffMass))} kg</span></div>
+      <div class="stat-card ${result.twr >= Physics.MIN_TWR ? 'ok' : 'ko'}"><span class="stat-label">⬆️ Poussée / poids</span><span class="stat-value">${result.twr.toFixed(2)}</span></div>
+      <div class="stat-card ${result.totalDv >= mission.deltaV ? 'ok' : 'ko'}"><span class="stat-label">🧮 Delta-v total</span><span class="stat-value">${number(Math.round(result.totalDv))} m/s</span></div>
     `;
   }
 
+  function renderBudget(result) {
+    const fill = $('budget-fill');
+    if (!result.complete) {
+      $('budget-text').textContent = `${currentMission.budget} M€ disponibles`;
+      fill.style.width = '0%';
+      fill.className = 'budget-fill';
+      $('invoice').innerHTML = '';
+      return;
+    }
+    const ratio = result.cost / currentMission.budget;
+    const remaining = result.budgetRemaining;
+    $('budget-text').textContent = remaining >= 0 ? `${money(remaining)} restants` : `${money(Math.abs(remaining))} de dépassement`;
+    fill.style.width = `${Math.min(100, ratio * 100)}%`;
+    fill.className = `budget-fill${ratio > 1 ? ' over' : ratio > 0.85 ? ' warning' : ''}`;
+    $('invoice').innerHTML = result.purchases.map((purchase) => `
+      <div class="invoice-line"><span>${purchase.label}${purchase.quantity > 1 ? ` <small>× ${purchase.quantity}</small>` : ''}</span><span>${money(purchase.total)}</span></div>
+    `).join('') + `<div class="invoice-line invoice-total"><span>Total acheté pour ce lancement</span><span>${money(result.cost)}</span></div>`;
+  }
+
   function renderPickerDescriptions() {
-    const set = (id, text) => { const el = $(id); if (el) el.textContent = text; };
+    const set = (id, text) => { const element = $(id); if (element) element.textContent = text; };
     const engine = findById(DATA.engines, design.engineId);
     const tank = findById(DATA.tanks, design.tankId);
     const booster = findById(DATA.boosters, design.boosterId);
+    const fairing = findById(DATA.fairings, design.fairingId);
+    const avionics = findById(DATA.avionics, design.avionicsId);
     const upper = findById(DATA.upperStages, design.upperStageId);
-    set('engine-desc', engine ? engine.desc : '');
-    set('tank-desc', tank ? `Masse à vide ${tank.dry} kg · prix unitaire ${tank.price} M€` : '');
-    set('booster-desc', booster ? `Isp ${booster.isp} s · masse à vide ${booster.dry} kg` : 'Les boosters augmentent la poussée au décollage et le delta-v.');
-    set('fairing-desc', '');
-    set('avionics-desc', '');
-    set('upper-desc', upper ? `Masse à vide ${upper.dry} kg · poussée ${upper.thrust} kN` : 'Un étage supérieur ajoute beaucoup de delta-v après la séparation du premier étage.');
+    set('engine-desc', engine ? `${engine.desc} Masse : ${number(engine.mass)} kg.` : '');
+    set('tank-desc', tank ? `${tank.desc} Masse à vide : ${number(tank.dry)} kg · hauteur : ${tank.height} m.` : '');
+    set('booster-desc', booster ? `${booster.desc} Isp ${booster.isp}s · masse à vide ${number(booster.dry)} kg.` : 'Les boosters sont optionnels et largués après leur combustion.');
+    set('fairing-desc', fairing ? `${fairing.desc} Diamètre de charge utile accepté : ${fairing.diameter} m.` : '');
+    set('avionics-desc', avionics ? `${avionics.desc} Fiabilité : ${avionics.reliability}/5 · ${avionics.advanced ? 'qualifiée habitée/lointain' : 'missions automatiques proches'}.` : '');
+    set('upper-desc', upper ? `${upper.desc} Masse à vide : ${number(upper.dry)} kg · poussée : ${upper.thrust} kN.` : 'Un étage supérieur ajoute du delta-v après la séparation du premier étage.');
   }
 
-  /* ---------- Aperçu de la fusée ---------- */
+  function safeText(value) {
+    return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function buildRocketSvg(result) {
+    const { engine, tank, booster, fairing, upper, payload } = result.parts;
+    const { nTanks, nBoost } = result.counts;
+    const cx = 160;
+    const baseY = 405;
+    const scale = Math.min(7, 285 / Math.max(1, nTanks * tank.height));
+    const tankH = tank.height * scale;
+    const bodyW = Math.max(26, Math.min(66, tank.diameter * 13));
+    const fairingW = Math.max(bodyW, Math.min(76, fairing.diameter * 13));
+    const engineW = bodyW * 0.72;
+    const engineH = 28;
+    const upperH = upper ? 22 : 0;
+    const fairingH = 50;
+    const engineY = baseY - engineH;
+    const tanksTop = engineY - nTanks * tankH;
+    const upperY = tanksTop - upperH;
+    const fairingY = upperY - fairingH;
+    const tankColor = tank.color || '#c7d2e8';
+    const fairingColor = fairing.color || '#ff7b7b';
+    const engineColor = engine.color || '#8ea7c9';
+    const upperColor = upper ? upper.color || '#ffe9a8' : '#ffe9a8';
+    let svg = `<svg class="rocket-svg" viewBox="0 0 320 440" role="img" aria-label="Fusée ${safeText(engine.name)} et ${safeText(payload.name)}">
+      <title>${safeText(engine.name)} · ${safeText(payload.name)}</title>
+      <defs>
+        <linearGradient id="bodyGradient" x1="0" x2="1"><stop offset="0" stop-color="#71819e"/><stop offset=".42" stop-color="${tankColor}"/><stop offset=".7" stop-color="#f4f7ff"/><stop offset="1" stop-color="#71819e"/></linearGradient>
+        <linearGradient id="fairingGradient" x1="0" x2="1"><stop offset="0" stop-color="#8e3542"/><stop offset=".45" stop-color="${fairingColor}"/><stop offset="1" stop-color="#8e3542"/></linearGradient>
+        <linearGradient id="engineGradient" x1="0" x2="1"><stop offset="0" stop-color="#3c4c68"/><stop offset=".5" stop-color="${engineColor}"/><stop offset="1" stop-color="#3c4c68"/></linearGradient>
+        <linearGradient id="upperGradient" x1="0" x2="1"><stop offset="0" stop-color="#9b7434"/><stop offset=".45" stop-color="${upperColor}"/><stop offset="1" stop-color="#9b7434"/></linearGradient>
+        <linearGradient id="flameGradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff7c2"/><stop offset=".35" stop-color="#ffd25e"/><stop offset=".75" stop-color="#ff7b45"/><stop offset="1" stop-color="#ff4d6d" stop-opacity="0"/></linearGradient>
+      </defs>`;
+
+    svg += `<g class="svg-flame"><path d="M ${cx - engineW * 0.3} ${baseY - 2} Q ${cx - engineW * 0.2} ${baseY + 22} ${cx} ${baseY + 34} Q ${cx + engineW * 0.2} ${baseY + 22} ${cx + engineW * 0.3} ${baseY - 2} Z" fill="url(#flameGradient)"/><path d="M ${cx - 4} ${baseY} Q ${cx} ${baseY + 25} ${cx + 4} ${baseY} Z" fill="#fffbd6" opacity=".85"/></g>`;
+
+    if (nBoost > 0 && booster) {
+      const boosterH = Math.min(Math.max(24, tankH * 0.9), Math.max(24, booster.fuel / 260));
+      const boosterW = 11;
+      for (let index = 0; index < nBoost; index++) {
+        const left = index % 2 === 0;
+        const slot = Math.floor(index / 2);
+        const x = left ? cx - bodyW / 2 - 15 - slot * 13 : cx + bodyW / 2 + 4 + slot * 13;
+        const y = engineY - boosterH;
+        svg += `<g class="svg-booster"><path d="M ${x} ${y + 7} Q ${x + boosterW / 2} ${y - 5} ${x + boosterW} ${y + 7} L ${x + boosterW} ${y + boosterH} L ${x} ${y + boosterH} Z" fill="url(#engineGradient)" stroke="#a9b8cf" stroke-width=".7"/><path d="M ${x + 2} ${y + boosterH} L ${x + boosterW / 2} ${y + boosterH + 12} L ${x + boosterW - 2} ${y + boosterH} Z" fill="#ffb84d" opacity=".8"/></g>`;
+      }
+    }
+
+    svg += `<path d="M ${cx - engineW / 2} ${engineY} L ${cx + engineW / 2} ${engineY} L ${cx + engineW * 0.62} ${baseY} L ${cx - engineW * 0.62} ${baseY} Z" fill="url(#engineGradient)" stroke="#b7c5da" stroke-width="1"/><path d="M ${cx - engineW * 0.62} ${baseY} L ${cx + engineW * 0.62} ${baseY}" stroke="#e6efff" stroke-width="2"/><text x="${cx}" y="${engineY + 17}" class="svg-label light svg-small">${safeText(engine.name)}</text>`;
+
+    for (let index = 0; index < nTanks; index++) {
+      const y = engineY - (index + 1) * tankH;
+      svg += `<rect x="${cx - bodyW / 2}" y="${y}" width="${bodyW}" height="${tankH}" rx="3" fill="url(#bodyGradient)" stroke="#d7e2f2" stroke-width=".8"/><path d="M ${cx - bodyW / 2} ${y + tankH * 0.22} L ${cx + bodyW / 2} ${y + tankH * 0.22} M ${cx - bodyW / 2} ${y + tankH * 0.78} L ${cx + bodyW / 2} ${y + tankH * 0.78}" stroke="#6e7e9b" stroke-width=".7" opacity=".65"/>`;
+      if (tankH > 17) svg += `<text x="${cx}" y="${y + tankH / 2 + 2}" class="svg-label svg-small">${safeText(tank.name)}</text>`;
+    }
+
+    if (upper) {
+      const upperW = bodyW * 0.84;
+      svg += `<rect x="${cx - upperW / 2}" y="${upperY}" width="${upperW}" height="${upperH}" rx="3" fill="url(#upperGradient)" stroke="#ffe8ad" stroke-width=".8"/><text x="${cx}" y="${upperY + 14}" class="svg-label svg-small">${safeText(upper.name)}</text>`;
+    }
+
+    svg += `<path d="M ${cx - fairingW / 2} ${fairingY + fairingH} L ${cx - fairingW / 2} ${fairingY + 17} Q ${cx - fairingW * 0.32} ${fairingY + 2} ${cx} ${fairingY - 8} Q ${cx + fairingW * 0.32} ${fairingY + 2} ${cx + fairingW / 2} ${fairingY + 17} L ${cx + fairingW / 2} ${fairingY + fairingH} Z" fill="url(#fairingGradient)" stroke="#ffc1c1" stroke-width="1"/><path d="M ${cx - fairingW / 2} ${fairingY + 34} L ${cx + fairingW / 2} ${fairingY + 34}" stroke="#ffd0d0" stroke-width="1" opacity=".7"/><text x="${cx}" y="${fairingY + 25}" class="svg-label light svg-small">${safeText(payload.icon || '●')}</text><text x="${cx}" y="${fairingY + 45}" class="svg-label light svg-small">${safeText(payload.name.length > 18 ? `${payload.name.slice(0, 17)}…` : payload.name)}</text>`;
+
+    svg += '</svg>';
+    return svg;
+  }
 
   function renderRocket(result) {
     const rocket = $('rocket');
-    rocket.innerHTML = '';
-    rocket.classList.remove('liftoff');
-    if (!result.complete) return;
-
-    const { engine, tank, booster, fairing, upper, payload } = result.parts;
-    const { nTanks, nBoost } = result.counts;
-
-    const fairingEl = document.createElement('div');
-    fairingEl.className = 'part part-fairing';
-    fairingEl.style.width = fairing.diameter * 14 + 'px';
-    fairingEl.style.height = '46px';
-    fairingEl.innerHTML = `<span>${payload.name}</span>`;
-    fairingEl.title = `${payload.name} (${payload.mass} kg)`;
-    rocket.appendChild(fairingEl);
-
-    if (upper) {
-      const upperEl = document.createElement('div');
-      upperEl.className = 'part part-upper';
-      upperEl.style.width = Math.max(tank.diameter * 10, 26) + 'px';
-      upperEl.style.height = '18px';
-      upperEl.innerHTML = `<span>${upper.name}</span>`;
-      rocket.appendChild(upperEl);
-    }
-
-    for (let i = 0; i < nTanks; i++) {
-      const row = document.createElement('div');
-      row.className = 'stage-row';
-      if (i === 0 && nBoost > 0 && booster) {
-        row.appendChild(boosterColumn(booster, nBoost, 'left'));
-      }
-      const tankEl = document.createElement('div');
-      tankEl.className = 'part part-tank';
-      tankEl.style.width = tank.diameter * 14 + 'px';
-      tankEl.style.height = Math.max(tank.height * PX_PER_METER * 0.55, 14) + 'px';
-      tankEl.innerHTML = `<span>${tank.name}</span>`;
-      row.appendChild(tankEl);
-      if (i === 0 && nBoost > 0 && booster) {
-        row.appendChild(boosterColumn(booster, nBoost, 'right'));
-      }
-      rocket.appendChild(row);
-    }
-
-    const engineEl = document.createElement('div');
-    engineEl.className = 'part part-engine';
-    engineEl.style.width = Math.max(tank.diameter * 10, 26) + 'px';
-    engineEl.style.height = '26px';
-    engineEl.innerHTML = `<span>${engine.name}</span>`;
-    rocket.appendChild(engineEl);
+    rocket.classList.remove('liftoff', 'ignited');
+    rocket.innerHTML = result.complete ? buildRocketSvg(result) : '';
   }
-
-  function boosterColumn(booster, nBoost, side) {
-    const col = document.createElement('div');
-    col.className = 'booster-pair';
-    col.style.margin = side === 'left' ? '0 6px 0 0' : '0 0 0 6px';
-    const count = side === 'left' ? Math.floor(nBoost / 2) : Math.ceil(nBoost / 2);
-    for (let i = 0; i < count; i++) {
-      const b = document.createElement('div');
-      b.className = 'part part-booster';
-      b.style.width = '12px';
-      b.style.height = Math.max(booster.fuel / 400, 20) + 'px';
-      b.title = booster.name;
-      col.appendChild(b);
-    }
-    return col;
-  }
-
-  /* ---------- Lancement ---------- */
 
   function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
 
   async function launch() {
     const result = update();
     if (!result || !result.complete) return;
-
     $('launch-overlay').classList.remove('hidden');
     $('launch-result').classList.add('hidden');
     $('btn-close-overlay').classList.add('hidden');
-    $('launch-title').textContent = `Mission ${currentMission.id} — ${currentMission.name}`;
+    $('launch-title').textContent = `Mission ${currentMission.id} · ${currentMission.name}`;
     const log = $('launch-log');
     log.innerHTML = '';
     const overlayRocket = $('overlay-rocket');
     overlayRocket.className = 'overlay-rocket';
-
+    overlayRocket.innerHTML = buildRocketSvg(result);
     const addLog = (html) => {
-      const li = document.createElement('li');
-      li.innerHTML = html;
-      log.appendChild(li);
+      const item = document.createElement('li');
+      item.innerHTML = html;
+      log.appendChild(item);
     };
-
-    const failedChecks = result.checks.filter((c) => !c.ok);
+    const failedChecks = result.checks.filter((check) => !check.ok);
 
     if (failedChecks.length > 0) {
       addLog('⏱️ Séquence de compte à rebours démarrée…');
-      await sleep(700);
+      await sleep(650);
       overlayRocket.classList.add('shake');
       addLog('🔴 <strong>Échec au décollage.</strong> La commission de vol a relevé les problèmes suivants :');
-      await sleep(500);
+      await sleep(450);
       for (const check of failedChecks) {
         addLog(`✖ ${check.label} — <em>${check.detail}</em>`);
-        await sleep(350);
+        await sleep(300);
       }
       showResult(false, result);
       return;
     }
 
     addLog('⏱️ Compte à rebours… 3… 2… 1…');
-    await sleep(800);
-    addLog(`🔥 Allumage ! Poussée ${result.liftoffThrust.toLocaleString('fr-FR')} kN, masse ${Math.round(result.liftoffMass).toLocaleString('fr-FR')} kg.`);
+    await sleep(700);
+    addLog(`🔥 Allumage ! Poussée ${number(result.liftoffThrust)} kN · masse ${number(Math.round(result.liftoffMass))} kg · achat neuf ${money(result.cost)}.`);
+    overlayRocket.classList.add('ignited');
+    $('rocket').classList.add('ignited');
+    await sleep(450);
     overlayRocket.classList.add('fly');
     $('rocket').classList.add('liftoff');
-    await sleep(1400);
+    await sleep(1300);
 
+    let cumulative = 0;
     for (const stage of result.stages) {
-      addLog(`🛰️ <strong>${stage.name}</strong> : +${Math.round(stage.dv).toLocaleString('fr-FR')} m/s (Δv cumulé : ${Math.round(result.stages.slice(0, result.stages.indexOf(stage) + 1).reduce((s, x) => s + x.dv, 0)).toLocaleString('fr-FR')} m/s).`);
-      await sleep(900);
+      cumulative += stage.dv;
+      addLog(`🛰️ <strong>${stage.name}</strong> : +${number(Math.round(stage.dv))} m/s · cumul ${number(Math.round(cumulative))} m/s.`);
+      await sleep(750);
     }
-
-    addLog(`🎯 Delta-v total : <strong>${Math.round(result.totalDv).toLocaleString('fr-FR')} m/s</strong> (requis : ${currentMission.deltaV.toLocaleString('fr-FR')} m/s).`);
-    await sleep(600);
+    addLog(`🎯 Delta-v total : <strong>${number(Math.round(result.totalDv))} m/s</strong> · objectif ${number(currentMission.deltaV)} m/s.`);
+    await sleep(500);
     addLog(`✅ <strong>${DATA.payloads[currentMission.payload].name}</strong> délivré avec succès !`);
     showResult(true, result);
   }
 
   function showResult(success, result) {
+    lastLaunchSucceeded = success;
     const resultEl = $('launch-result');
     resultEl.classList.remove('hidden', 'success', 'failure');
     if (success) {
@@ -367,40 +445,37 @@
       if (!alreadyDone) {
         progress.completed.push(currentMission.id);
         progress.reputation += gain;
-        if (currentMission.id === progress.unlocked && progress.unlocked < DATA.missions.length) {
-          progress.unlocked++;
-        }
+        if (currentMission.id === progress.unlocked && progress.unlocked < DATA.missions.length) progress.unlocked++;
         saveProgress();
       }
       resultEl.classList.add('success');
-      resultEl.innerHTML = `🎉 Mission réussie !<span class="sub">${alreadyDone ? 'Mission déjà validée précédemment (pas de réputation supplémentaire).' : `+${gain} points de réputation.`} Coût : ${result.cost.toFixed(1)} M€ · Δv : ${Math.round(result.totalDv).toLocaleString('fr-FR')} m/s.</span>`;
-      const next = DATA.missions.find((m) => m.id === currentMission.id + 1);
+      resultEl.innerHTML = `🎉 Mission réussie !<span class="sub">${alreadyDone ? 'Contrat déjà validé : pas de réputation supplémentaire.' : `+${gain} réputation · fiabilité avionique ${result.reliability}/5.`} Achat neuf : ${money(result.cost)} · Δv : ${number(Math.round(result.totalDv))} m/s.</span>`;
+      const next = DATA.missions.find((mission) => mission.id === currentMission.id + 1);
       if (next && !alreadyDone) {
-        resultEl.innerHTML += `<span class="sub">🔓 Mission ${next.id} — ${next.name} débloquée !</span>`;
+        const unlocks = Physics.unlocksAt(next.id, DATA);
+        resultEl.innerHTML += `<span class="sub">🔓 Mission ${next.id} · ${next.name} débloquée · budget ${next.budget} M€.${unlocks.length ? ` Nouvelles pièces : ${unlocks.map((unlock) => unlock.part.name).join(', ')}.` : ''}</span>`;
       }
-      if (currentMission.id === DATA.missions.length && !alreadyDone) {
-        resultEl.innerHTML += `<span class="sub">🏆 Toutes les missions sont accomplies. Astra Nova entre dans l'histoire !</span>`;
-      }
+      if (currentMission.id === DATA.missions.length && !alreadyDone) resultEl.innerHTML += '<span class="sub">🏆 Tous les contrats sont accomplis. Astra Nova entre dans l’histoire !</span>';
     } else {
       resultEl.classList.add('failure');
-      resultEl.innerHTML = `💥 Mission échouée.<span class="sub">Corrige les points rouges dans la liste de vérifications, puis retente ta chance. Tsiolkovski ne négocie pas.</span>`;
+      resultEl.innerHTML = '💥 Mission échouée.<span class="sub">Chaque tentative chiffre un nouvel achat complet dans le budget de cette mission. Corrige les points rouges, puis retente ta chance : Tsiolkovski ne négocie pas.</span>';
     }
     $('btn-close-overlay').classList.remove('hidden');
-    $('reputation').textContent = `⭐ Réputation : ${progress.reputation}`;
+    $('btn-close-overlay').innerHTML = success ? 'Retour aux missions <span>→</span>' : 'Corriger mon design <span>↩</span>';
+    $('reputation').textContent = number(progress.reputation);
   }
 
   function computeReputationGain(result) {
     const budgetSaved = Math.max(0, currentMission.budget - result.cost);
     const dvMargin = Math.max(0, result.totalDv - currentMission.deltaV);
-    return 100 + Math.round(budgetSaved) + Math.round(dvMargin / 100);
+    return 100 + Math.round(budgetSaved) + Math.round(dvMargin / 100) + result.reliability * 10;
   }
-
-  /* ---------- Événements globaux ---------- */
 
   $('btn-back').addEventListener('click', () => {
     $('hangar').classList.add('hidden');
     $('mission-select').classList.remove('hidden');
     currentMission = null;
+    design = null;
     renderMissions();
   });
 
@@ -408,7 +483,13 @@
 
   $('btn-close-overlay').addEventListener('click', () => {
     $('launch-overlay').classList.add('hidden');
-    $('rocket').classList.remove('liftoff');
+    $('rocket').classList.remove('liftoff', 'ignited');
+    if (lastLaunchSucceeded) {
+      $('hangar').classList.add('hidden');
+      $('mission-select').classList.remove('hidden');
+      currentMission = null;
+      design = null;
+    }
     renderMissions();
   });
 

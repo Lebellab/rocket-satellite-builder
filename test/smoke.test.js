@@ -44,7 +44,8 @@ const staticIds = [
   'mission-grid', 'reputation', 'mission-select', 'hangar', 'brief-title', 'brief-desc',
   'brief-constraints', 'pickers', 'checklist', 'stats', 'rocket', 'btn-launch',
   'launch-overlay', 'launch-result', 'btn-close-overlay', 'launch-title', 'launch-log',
-  'overlay-rocket', 'btn-back', 'btn-reset',
+  'overlay-rocket', 'btn-back', 'btn-reset', 'career-progress', 'tech-banner', 'pad-code',
+  'budget-text', 'budget-fill', 'invoice', 'design-status', 'parts-count',
 ];
 for (const id of staticIds) {
   const el = makeElement('div');
@@ -88,6 +89,8 @@ async function main() {
   grid.children[0].dispatch('click');
   assert(registry.get('hangar')._classes.has('hidden') === false, 'Hangar visible après sélection');
   assert(registry.get('brief-title').textContent.includes('Premier Satellite'), 'Brief de la mission 1 affiché');
+  assert(registry.get('rocket').innerHTML.includes('<svg'), 'Aperçu de la fusée rendu en SVG');
+  assert(registry.get('invoice').innerHTML.includes('Total acheté'), 'Facture des achats neufs affichée');
 
   const checklist = registry.get('checklist');
   assert(checklist.children.length >= 7, `Checklist remplie (${checklist.children.length} contrôles)`);
@@ -101,6 +104,7 @@ async function main() {
   assert(resultEl._classes.has('failure'), 'Lancement avec design insufisant = échec');
   registry.get('btn-close-overlay').dispatch('click');
   await flush();
+  assert(!registry.get('hangar')._classes.has('hidden'), 'Après un échec, le hangar reste ouvert pour corriger le design');
 
   // Trouve le select de l'étage supérieur (options '', 'cryo', 'cryoLourd') et choisit 'cryo'
   const allSelects = [];
@@ -110,6 +114,8 @@ async function main() {
   })(registry.get('pickers'));
   const upperSelect = allSelects.find((s) => s.children.some((o) => o.value === 'cryoLourd'));
   assert(!!upperSelect, 'Select étage supérieur trouvé');
+  const engineSelect = allSelects.find((s) => s.children.some((o) => o.value === 'nova'));
+  assert(engineSelect.children.find((o) => o.value === 'nova').disabled === true, 'Les technologies avancées sont verrouillées sur la mission 1');
   upperSelect.value = 'cryo';
   upperSelect.dispatch('change');
   await flush();
@@ -122,12 +128,13 @@ async function main() {
   assert(resultEl._classes.has('success'), 'Lancement réussi avec étage Cryo');
   assert(resultEl.innerHTML.includes('Mission réussie'), 'Message de succès affiché');
 
-  const saved = JSON.parse(global.localStorage.getItem('rsb-progress-v1'));
+  const saved = JSON.parse(global.localStorage.getItem('rsb-progress-v2'));
   assert(saved.completed.includes(1), 'Mission 1 enregistrée comme réussie');
   assert(saved.unlocked === 2, 'Mission 2 débloquée');
   assert(saved.reputation > 0, `Réputation gagnée (${saved.reputation})`);
 
   registry.get('btn-close-overlay').dispatch('click');
+  assert(registry.get('hangar')._classes.has('hidden'), 'Après un succès, le retour aux missions ferme le hangar');
   const lockedAfter = registry.get('mission-grid').children.filter((c) => c.className.includes('locked')).length;
   assert(lockedAfter === 13, `13 missions verrouillées après succès (obtenu: ${lockedAfter})`);
 
