@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rocket Satellite Builder</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>🚀 Rocket Satellite Builder</h1>
+    <div class="topbar-right">
+      <span id="reputation" class="reputation">⭐ Réputation : 0</span>
+      <button id="btn-reset" class="btn btn-ghost" title="Effacer la progression">Réinitialiser</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="mission-select">
+      <h2>Choisis ta mission</h2>
+      <p class="hint">Les missions se débloquent dans l'ordre. Chaque succès rapporte de la réputation.</p>
+      <div id="mission-grid" class="mission-grid"></div>
+    </section>
+
+    <section id="hangar" class="hidden">
+      <button id="btn-back" class="btn btn-ghost">← Toutes les missions</button>
+      <div class="hangar-layout">
+        <aside class="panel mission-brief">
+          <h2 id="brief-title"></h2>
+          <p id="brief-desc"></p>
+          <ul id="brief-constraints" class="constraints"></ul>
+          <h3>Vérifications</h3>
+          <ul id="checklist" class="checklist"></ul>
+        </aside>
+
+        <div class="panel pad">
+          <div id="rocket-scene" class="rocket-scene">
+            <div id="rocket" class="rocket"></div>
+            <div class="ground"></div>
+          </div>
+          <div id="stats" class="stats"></div>
+          <button id="btn-launch" class="btn btn-launch">🚀 Lancer la mission</button>
+        </div>
+
+        <aside class="panel parts-picker">
+          <h2>Hangar</h2>
+          <div id="pickers"></div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <div id="launch-overlay" class="overlay hidden">
+    <div class="overlay-content">
+      <h2 id="launch-title">Lancement en cours…</h2>
+      <div class="overlay-rocket-wrap">
+        <div id="overlay-rocket" class="overlay-rocket">🚀</div>
+      </div>
+      <ul id="launch-log" class="launch-log"></ul>
+      <div id="launch-result" class="launch-result hidden"></div>
+      <button id="btn-close-overlay" class="btn hidden">Fermer</button>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="physics.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

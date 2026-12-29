@@ -1,0 +1,255 @@
+:root {
+  --bg: #0b1020;
+  --panel: #151d33;
+  --panel-light: #1d2947;
+  --text: #e8ecf8;
+  --muted: #8b96b8;
+  --accent: #6ea8ff;
+  --success: #3ddc84;
+  --danger: #ff5c5c;
+  --warning: #ffb84d;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  background: var(--bg) radial-gradient(ellipse at 50% -20%, #1b2a4a 0%, var(--bg) 60%);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+.hidden { display: none !important; }
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 28px;
+  border-bottom: 1px solid #24304f;
+}
+
+.topbar h1 { font-size: 1.4rem; margin: 0; }
+.topbar-right { display: flex; gap: 16px; align-items: center; }
+.reputation { color: var(--warning); font-weight: 600; }
+
+main { padding: 24px 28px; max-width: 1500px; margin: 0 auto; }
+
+h2 { margin-top: 0; }
+.hint { color: var(--muted); }
+
+.btn {
+  background: var(--accent);
+  color: #0b1020;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 18px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.1s, filter 0.1s;
+}
+.btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+.btn:disabled { background: #3a4763; color: var(--muted); cursor: not-allowed; transform: none; }
+.btn-ghost { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+.btn-launch { width: 100%; padding: 14px; font-size: 1.15rem; margin-top: 12px; }
+
+/* --- Missions --- */
+.mission-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.mission-card {
+  background: var(--panel);
+  border: 1px solid #24304f;
+  border-radius: 12px;
+  padding: 16px;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.mission-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.mission-card.locked { opacity: 0.45; cursor: not-allowed; }
+.mission-card.locked:hover { border-color: #24304f; transform: none; }
+.mission-card.completed { border-color: var(--success); }
+.mission-card .icon { font-size: 1.8rem; }
+.mission-card h3 { margin: 8px 0 4px; font-size: 1.05rem; }
+.mission-card .meta { color: var(--muted); font-size: 0.85rem; }
+.mission-card .badge { float: right; font-size: 0.8rem; }
+.badge.done { color: var(--success); }
+.badge.lock { color: var(--muted); }
+
+/* --- Hangar --- */
+.hangar-layout {
+  display: grid;
+  grid-template-columns: 320px 1fr 340px;
+  gap: 18px;
+  margin-top: 16px;
+  align-items: start;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid #24304f;
+  border-radius: 12px;
+  padding: 18px;
+}
+
+.constraints { list-style: none; padding: 0; color: var(--muted); font-size: 0.9rem; }
+.constraints li { padding: 3px 0; }
+
+.checklist { list-style: none; padding: 0; font-size: 0.88rem; }
+.checklist li { padding: 6px 0; border-bottom: 1px solid #222c49; }
+.checklist li:last-child { border-bottom: none; }
+.checklist .ok { color: var(--success); }
+.checklist .ko { color: var(--danger); }
+.checklist .detail { display: block; color: var(--muted); font-size: 0.8rem; margin-top: 2px; }
+
+/* --- Pas de tir --- */
+.pad { text-align: center; }
+
+.rocket-scene {
+  position: relative;
+  height: 460px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+  background: linear-gradient(#0e1730 0%, #16213e 70%, #1d2b4d 100%);
+  border-radius: 8px;
+}
+
+.ground {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 10px;
+  background: #2c3a5e;
+}
+
+.rocket {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  margin-bottom: 10px;
+  transition: transform 2s ease-in;
+}
+.rocket.liftoff { transform: translateY(-420px); }
+
+.rocket .stage-row { display: flex; align-items: flex-end; justify-content: center; position: relative; }
+
+.part { position: relative; }
+.part-tank {
+  background: linear-gradient(90deg, #c7d2e8 0%, #f4f7ff 45%, #9aa7c4 100%);
+  border-radius: 4px 4px 0 0;
+  border-bottom: 2px solid #6b7794;
+}
+.part-tank span, .part-engine span, .part-fairing span, .part-upper span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: #1a2338;
+  font-size: 0.65rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.part-engine {
+  background: linear-gradient(90deg, #5a6a8c, #8b9bb8, #5a6a8c);
+  clip-path: polygon(15% 0, 85% 0, 100% 100%, 0 100%);
+}
+.part-engine span { color: #eef2ff; top: 35%; }
+.part-fairing {
+  background: linear-gradient(90deg, #d64545, #ff7b7b 45%, #a83232);
+  clip-path: polygon(50% 0, 100% 45%, 100% 100%, 0 100%, 0 45%);
+}
+.part-fairing span { color: #fff; top: 65%; }
+.part-upper {
+  background: linear-gradient(90deg, #e8c35a, #ffe9a8 45%, #b8933a);
+  border-radius: 4px;
+}
+.part-booster {
+  background: linear-gradient(90deg, #7a8499, #c3ccdd 45%, #5d6678);
+  border-radius: 6px 6px 2px 2px;
+}
+.booster-pair { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; }
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  justify-content: center;
+  margin-top: 14px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.stats strong { color: var(--text); }
+.stats .ko strong { color: var(--danger); }
+.stats .ok strong { color: var(--success); }
+
+/* --- Sélecteurs de pièces --- */
+.picker-group { margin-bottom: 16px; }
+.picker-group label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+.picker-group select, .picker-group input[type="number"] {
+  width: 100%;
+  background: var(--panel-light);
+  color: var(--text);
+  border: 1px solid #2c3a5e;
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 0.95rem;
+}
+.picker-row { display: flex; gap: 10px; }
+.picker-row > div { flex: 1; }
+.picker-desc { font-size: 0.78rem; color: var(--muted); margin-top: 4px; min-height: 1em; }
+
+/* --- Overlay de lancement --- */
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 8, 18, 0.88);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+}
+.overlay-content {
+  background: var(--panel);
+  border: 1px solid #2c3a5e;
+  border-radius: 14px;
+  padding: 28px;
+  width: min(560px, 92vw);
+  max-height: 88vh;
+  overflow-y: auto;
+  text-align: center;
+}
+.overlay-rocket-wrap { height: 120px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.overlay-rocket { font-size: 3.4rem; transition: transform 1.6s ease-in; }
+.overlay-rocket.fly { transform: translateY(-140px) rotate(-8deg); }
+.overlay-rocket.shake { animation: shake 0.4s; }
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-8px) rotate(-6deg); }
+  75% { transform: translateX(8px) rotate(6deg); }
+}
+
+.launch-log { list-style: none; padding: 0; text-align: left; font-size: 0.92rem; min-height: 40px; }
+.launch-log li { padding: 5px 0; color: var(--muted); animation: fadeIn 0.3s; }
+.launch-log li strong { color: var(--text); }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+.launch-result { margin: 16px 0; padding: 16px; border-radius: 10px; font-size: 1.05rem; }
+.launch-result.success { background: rgba(61, 220, 132, 0.12); border: 1px solid var(--success); color: var(--success); }
+.launch-result.failure { background: rgba(255, 92, 92, 0.1); border: 1px solid var(--danger); color: var(--danger); }
+.launch-result .sub { display: block; color: var(--text); font-size: 0.9rem; margin-top: 8px; }
+
+@media (max-width: 1100px) {
+  .hangar-layout { grid-template-columns: 1fr; }
+  .rocket-scene { height: 380px; }
+}

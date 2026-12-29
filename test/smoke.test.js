@@ -1,0 +1,139 @@
+// Test de fumée : exécute game.js avec un DOM simulé minimal.
+const fs = require('fs');
+const path = require('path');
+
+const registry = new Map();
+
+function makeElement(tag) {
+  const el = {
+    tagName: tag,
+    children: [],
+    style: {},
+    _listeners: {},
+    _classes: new Set(),
+    className: '',
+    _innerHTML: '',
+    textContent: '',
+    value: '',
+    disabled: false,
+    title: '',
+    type: '',
+    min: 0,
+    max: 0,
+    appendChild(child) { this.children.push(child); child.parent = this; return child; },
+    addEventListener(event, fn) { (this._listeners[event] = this._listeners[event] || []).push(fn); },
+    dispatch(event) { (this._listeners[event] || []).forEach((fn) => fn({ target: this })); },
+    classList: {
+      add(...cls) { cls.forEach((c) => el._classes.add(c)); },
+      remove(...cls) { cls.forEach((c) => el._classes.delete(c)); },
+      contains(c) { return el._classes.has(c); },
+    },
+  };
+  Object.defineProperty(el, 'id', {
+    get() { return this._id; },
+    set(v) { this._id = v; registry.set(v, this); },
+  });
+  Object.defineProperty(el, 'innerHTML', {
+    get() { return this._innerHTML; },
+    set(v) { this._innerHTML = v; if (v === '') this.children = []; },
+  });
+  return el;
+}
+
+const staticIds = [
+  'mission-grid', 'reputation', 'mission-select', 'hangar', 'brief-title', 'brief-desc',
+  'brief-constraints', 'pickers', 'checklist', 'stats', 'rocket', 'btn-launch',
+  'launch-overlay', 'launch-result', 'btn-close-overlay', 'launch-title', 'launch-log',
+  'overlay-rocket', 'btn-back', 'btn-reset',
+];
+for (const id of staticIds) {
+  const el = makeElement('div');
+  el.id = id;
+}
+
+global.document = {
+  getElementById: (id) => registry.get(id) || null,
+  createElement: (tag) => makeElement(tag),
+};
+global.localStorage = {
+  _store: {},
+  getItem(k) { return this._store[k] || null; },
+  setItem(k, v) { this._store[k] = v; },
+};
+global.confirm = () => true;
+const realSetTimeout = global.setTimeout;
+global.setTimeout = (fn) => { fn(); return 0; };
+
+const src = ['data.js', 'physics.js', 'game.js']
+  .map((f) => fs.readFileSync(path.join(__dirname, '..', 'game', f), 'utf8'))
+  .join('\n');
+
+let failures = 0;
+function assert(cond, label) {
+  console.log((cond ? 'PASS' : 'FAIL') + ' | ' + label);
+  if (!cond) failures++;
+}
+
+const flush = () => new Promise((r) => realSetTimeout(r, 5));
+
+async function main() {
+  eval(src);
+
+  const grid = registry.get('mission-grid');
+  assert(grid.children.length === 15, `15 cartes mission rendues (obtenu: ${grid.children.length})`);
+  const lockedCount = grid.children.filter((c) => c.className.includes('locked')).length;
+  assert(lockedCount === 14, `14 missions verrouillées au départ (obtenu: ${lockedCount})`);
+
+  // Ouvre la mission 1
+  grid.children[0].dispatch('click');
+  assert(registry.get('hangar')._classes.has('hidden') === false, 'Hangar visible après sélection');
+  assert(registry.get('brief-title').textContent.includes('Premier Satellite'), 'Brief de la mission 1 affiché');
+
+  const checklist = registry.get('checklist');
+  assert(checklist.children.length >= 7, `Checklist remplie (${checklist.children.length} contrôles)`);
+
+  // Design par défaut : pas d'étage supérieur -> échec attendu au lancement
+  const launchBtn = registry.get('btn-launch');
+  assert(launchBtn.disabled === false, 'Bouton de lancement actif (design complet)');
+  launchBtn.dispatch('click');
+  await flush();
+  const resultEl = registry.get('launch-result');
+  assert(resultEl._classes.has('failure'), 'Lancement avec design insufisant = échec');
+  registry.get('btn-close-overlay').dispatch('click');
+  await flush();
+
+  // Trouve le select de l'étage supérieur (options '', 'cryo', 'cryoLourd') et choisit 'cryo'
+  const allSelects = [];
+  (function walk(el) {
+    if (el.tagName === 'select') allSelects.push(el);
+    (el.children || []).forEach(walk);
+  })(registry.get('pickers'));
+  const upperSelect = allSelects.find((s) => s.children.some((o) => o.value === 'cryoLourd'));
+  assert(!!upperSelect, 'Select étage supérieur trouvé');
+  upperSelect.value = 'cryo';
+  upperSelect.dispatch('change');
+  await flush();
+
+  const checklistText = registry.get('checklist').children.map((li) => li.innerHTML).join('\n');
+  assert(!checklistText.includes('✖'), 'Tous les contrôles au vert avec Kestrel+Tank-S+Cryo sur mission 1');
+
+  launchBtn.dispatch('click');
+  await flush();
+  assert(resultEl._classes.has('success'), 'Lancement réussi avec étage Cryo');
+  assert(resultEl.innerHTML.includes('Mission réussie'), 'Message de succès affiché');
+
+  const saved = JSON.parse(global.localStorage.getItem('rsb-progress-v1'));
+  assert(saved.completed.includes(1), 'Mission 1 enregistrée comme réussie');
+  assert(saved.unlocked === 2, 'Mission 2 débloquée');
+  assert(saved.reputation > 0, `Réputation gagnée (${saved.reputation})`);
+
+  registry.get('btn-close-overlay').dispatch('click');
+  const lockedAfter = registry.get('mission-grid').children.filter((c) => c.className.includes('locked')).length;
+  assert(lockedAfter === 13, `13 missions verrouillées après succès (obtenu: ${lockedAfter})`);
+
+  global.setTimeout = realSetTimeout;
+  console.log(failures === 0 ? '\nTest de fumée OK.' : `\n${failures} échec(s).`);
+  process.exit(failures === 0 ? 0 : 1);
+}
+
+main().catch((e) => { console.error('ERREUR:', e); process.exit(1); });
