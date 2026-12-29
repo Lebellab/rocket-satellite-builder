@@ -41,7 +41,19 @@
         </div>
         <div id="career-progress" class="career-progress"></div>
       </div>
-      <div class="legend"><span><i class="legend-dot available"></i>Disponible</span><span><i class="legend-dot done"></i>Réussie</span><span><i class="legend-dot locked"></i>Verrouillée</span></div>
+      <div class="mission-tools">
+        <div class="legend"><span><i class="legend-dot available"></i>Disponible</span><span><i class="legend-dot done"></i>Réussie</span><span><i class="legend-dot locked"></i>Verrouillée</span></div>
+        <label class="mission-filter-label" for="mission-filter">Filtrer
+          <select id="mission-filter">
+            <option value="all">Toutes les missions</option>
+            <option value="available">Disponibles</option>
+            <option value="completed">Réussies</option>
+            <option value="phase-1">Phase 1</option>
+            <option value="phase-2">Phase 2</option>
+            <option value="phase-3">Phase 3</option>
+          </select>
+        </label>
+      </div>
       <div id="mission-grid" class="mission-grid"></div>
     </section>
 
@@ -69,6 +81,17 @@
             <div id="invoice" class="invoice-lines"></div>
           </details>
 
+          <details class="share-panel">
+            <summary>Exporter / importer un design <span>▾</span></summary>
+            <label class="sr-only" for="design-code">Code de design</label>
+            <textarea id="design-code" rows="3" spellcheck="false" placeholder="Le code RSB1 du design apparaîtra ici"></textarea>
+            <div class="share-actions">
+              <button id="btn-export" class="btn btn-ghost" type="button">Exporter</button>
+              <button id="btn-import" class="btn btn-ghost" type="button">Importer</button>
+            </div>
+            <p id="share-feedback" class="share-feedback" aria-live="polite"></p>
+          </details>
+
           <div class="checklist-heading"><h3>Vérifications de vol</h3><span id="design-status" class="status-pill"></span></div>
           <ul id="checklist" class="checklist"></ul>
         </aside>
@@ -83,6 +106,10 @@
             <div class="ground" aria-hidden="true"><div class="ground-line"></div><div class="pad-mark">01</div></div>
           </div>
           <div id="stats" class="stats"></div>
+          <details class="flight-details">
+            <summary>Détail des étages et des masses <span>▾</span></summary>
+            <div id="flight-detail-content" class="flight-detail-content"></div>
+          </details>
           <button id="btn-launch" class="btn btn-launch"><span class="launch-icon">🚀</span><span>Lancer la mission</span><span class="launch-arrow">↗</span></button>
           <p class="purchase-note">Chaque lancement chiffre un achat neuf de toutes les pièces sélectionnées.</p>
         </div>
@@ -113,6 +140,7 @@
 
   <script src="data.js"></script>
   <script src="physics.js"></script>
+  <script src="design-codec.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

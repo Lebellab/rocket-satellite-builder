@@ -55,6 +55,18 @@ const Physics = (() => {
     let mass = engine.mass + tanksDry + tanksFuel + boostersDry + boostersFuel +
       fairing.mass + avionics.mass + payload.mass + upperDry + upperFuel;
     const liftoffMass = mass;
+    const massBreakdown = {
+      engine: engine.mass,
+      tanksDry,
+      tanksFuel,
+      boostersDry,
+      boostersFuel,
+      fairing: fairing.mass,
+      avionics: avionics.mass,
+      payload: payload.mass,
+      upperDry,
+      upperFuel,
+    };
     const liftoffThrust = engine.thrust + nBoost * (booster ? booster.thrust : 0);
     const twr = (liftoffThrust * 1000) / (liftoffMass * G0);
     const stages = [];
@@ -63,7 +75,17 @@ const Physics = (() => {
       const before = mass;
       mass -= boostersFuel;
       const dv = booster.isp * G0 * Math.log(before / mass);
-      stages.push({ name: `Boosters (${nBoost}× ${booster.name})`, dv, massBefore: before, massAfter: mass });
+      stages.push({
+        name: `Boosters (${nBoost}× ${booster.name})`,
+        type: 'boosters',
+        dv,
+        isp: booster.isp,
+        thrust: nBoost * booster.thrust,
+        fuel: boostersFuel,
+        jettisoned: boostersDry,
+        massBefore: before,
+        massAfter: mass,
+      });
       mass -= boostersDry;
     }
 
@@ -71,7 +93,17 @@ const Physics = (() => {
       const before = mass;
       mass -= tanksFuel;
       const dv = engine.isp * G0 * Math.log(before / mass);
-      stages.push({ name: `Étage principal (${engine.name} + ${nTanks}× ${tank.name})`, dv, massBefore: before, massAfter: mass });
+      stages.push({
+        name: `Étage principal (${engine.name} + ${nTanks}× ${tank.name})`,
+        type: 'core',
+        dv,
+        isp: engine.isp,
+        thrust: engine.thrust,
+        fuel: tanksFuel,
+        jettisoned: engine.mass + tanksDry + fairing.mass,
+        massBefore: before,
+        massAfter: mass,
+      });
       mass -= engine.mass + tanksDry + fairing.mass;
     }
 
@@ -79,10 +111,29 @@ const Physics = (() => {
       const before = mass;
       mass -= upperFuel;
       const dv = upper.isp * G0 * Math.log(before / mass);
-      stages.push({ name: `Étage supérieur (${upper.name})`, dv, massBefore: before, massAfter: mass });
+      stages.push({
+        name: `Étage supérieur (${upper.name})`,
+        type: 'upper',
+        dv,
+        isp: upper.isp,
+        thrust: upper.thrust,
+        fuel: upperFuel,
+        jettisoned: 0,
+        massBefore: before,
+        massAfter: mass,
+      });
     }
 
-    const totalDv = stages.reduce((sum, stage) => sum + stage.dv, 0);
+    let cumulativeDv = 0;
+    const flightStages = stages.map((stage) => {
+      cumulativeDv += stage.dv;
+      return {
+        ...stage,
+        cumulativeDv,
+        massRatio: stage.massBefore / stage.massAfter,
+      };
+    });
+    const totalDv = cumulativeDv;
     const lockedParts = [engine, tank, booster, fairing, avionics, upper]
       .filter((part) => part && !isUnlocked(part, mission));
 
@@ -169,7 +220,8 @@ const Physics = (() => {
       totalDv,
       liftoffMass,
       liftoffThrust,
-      stages,
+      stages: flightStages,
+      massBreakdown,
       finalMass: mass,
       reliability: avionics.reliability || 1,
       parts: { engine, tank, booster, fairing, avionics, upper, payload },

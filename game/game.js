@@ -6,26 +6,38 @@
   let currentMission = null;
   let design = null;
   let lastLaunchSucceeded = false;
+  let missionFilter = 'all';
 
   const $ = (id) => document.getElementById(id);
   const number = (value) => Number(value).toLocaleString('fr-FR');
   const money = (value) => `${Number(value).toFixed(1)} M€`;
   const findById = (list, id) => list.find((item) => item.id === id) || null;
 
+  function freshProgress() {
+    return { unlocked: 1, completed: [], reputation: 0, best: {}, launches: 0, successes: 0 };
+  }
+
+  function normalizeProgress(saved) {
+    const completed = Array.isArray(saved.completed) ? saved.completed : [];
+    const successes = Math.max(Number(saved.successes) || 0, completed.length);
+    return {
+      unlocked: Number(saved.unlocked) || 1,
+      completed,
+      reputation: Number(saved.reputation) || 0,
+      best: saved.best && typeof saved.best === 'object' ? saved.best : {},
+      launches: Math.max(Number(saved.launches) || 0, successes),
+      successes,
+    };
+  }
+
   function loadProgress() {
     for (const key of [STORAGE_KEY, LEGACY_STORAGE_KEY]) {
       try {
         const saved = JSON.parse(localStorage.getItem(key));
-        if (saved && typeof saved.unlocked === 'number') {
-          return {
-            unlocked: saved.unlocked,
-            completed: Array.isArray(saved.completed) ? saved.completed : [],
-            reputation: Number(saved.reputation) || 0,
-          };
-        }
+        if (saved && typeof saved.unlocked === 'number') return normalizeProgress(saved);
       } catch (e) {}
     }
-    return { unlocked: 1, completed: [], reputation: 0 };
+    return freshProgress();
   }
 
   function saveProgress() {
@@ -54,20 +66,31 @@
     };
   }
 
+  function missionMatchesFilter(mission) {
+    if (missionFilter === 'all') return true;
+    if (missionFilter === 'available') return mission.id <= progress.unlocked && !progress.completed.includes(mission.id);
+    if (missionFilter === 'completed') return progress.completed.includes(mission.id);
+    return missionFilter === `phase-${mission.phase}`;
+  }
+
   function renderMissions() {
     const grid = $('mission-grid');
     grid.innerHTML = '';
     const completedCount = progress.completed.length;
+    const successRate = progress.launches > 0 ? Math.round((progress.successes / progress.launches) * 100) : 0;
     $('career-progress').innerHTML = `
       <div class="progress-label"><span>Progression de carrière</span><strong>${completedCount}/${DATA.missions.length}</strong></div>
       <div class="progress-track"><i style="width:${(completedCount / DATA.missions.length) * 100}%"></i></div>
+      <div class="career-mini"><span>${progress.successes} réussites</span><span>${progress.launches} tirs</span><span>${successRate}% de réussite</span></div>
     `;
 
-    for (const mission of DATA.missions) {
+    const missions = DATA.missions.filter(missionMatchesFilter);
+    for (const mission of missions) {
       const locked = mission.id > progress.unlocked;
       const completed = progress.completed.includes(mission.id);
       const payload = DATA.payloads[mission.payload];
       const unlockCount = mission.id === 1 ? 0 : Physics.unlocksAt(mission.id, DATA).length;
+      const best = progress.best[mission.id];
       const card = document.createElement('div');
       card.className = `mission-card phase-${mission.phase}${locked ? ' locked' : ''}${completed ? ' completed' : ''}`;
       card.innerHTML = `
@@ -83,17 +106,21 @@
           <span class="tag dv">Δv ${number(mission.deltaV)} m/s</span>
           <span class="tag">📏 ${mission.maxHeight} m</span>
           ${unlockCount ? `<span class="tag">✨ +${unlockCount} tech</span>` : ''}
+          ${best ? `<span class="tag record">🏅 ${money(best.cost)} · ${number(best.score)}★</span>` : ''}
         </div>
       `;
       if (!locked) card.addEventListener('click', () => openMission(mission));
       grid.appendChild(card);
     }
+    if (missions.length === 0) grid.innerHTML = '<p class="empty-state">Aucun contrat ne correspond à ce filtre.</p>';
     $('reputation').textContent = number(progress.reputation);
   }
 
   function openMission(mission) {
     currentMission = mission;
     design = defaultDesign(mission);
+    $('design-code').value = '';
+    $('share-feedback').textContent = '';
     $('mission-select').classList.add('hidden');
     $('hangar').classList.remove('hidden');
     renderBrief();
@@ -225,6 +252,7 @@
     renderChecklist(result);
     renderStats(result);
     renderBudget(result);
+    renderFlightDetails(result);
     renderRocket(result);
     renderPickerDescriptions();
     $('btn-launch').disabled = !result.complete;
@@ -286,6 +314,44 @@
     $('invoice').innerHTML = result.purchases.map((purchase) => `
       <div class="invoice-line"><span>${purchase.label}${purchase.quantity > 1 ? ` <small>× ${purchase.quantity}</small>` : ''}</span><span>${money(purchase.total)}</span></div>
     `).join('') + `<div class="invoice-line invoice-total"><span>Total acheté pour ce lancement</span><span>${money(result.cost)}</span></div>`;
+  }
+
+  function renderFlightDetails(result) {
+    const container = $('flight-detail-content');
+    if (!result.complete) {
+      container.innerHTML = '<p class="empty-state">Complète le design pour afficher les calculs.</p>';
+      return;
+    }
+    const mass = result.massBreakdown;
+    const dryMass = mass.engine + mass.tanksDry + mass.boostersDry + mass.fairing + mass.avionics + mass.upperDry;
+    const fuelMass = mass.tanksFuel + mass.boostersFuel + mass.upperFuel;
+    const rows = result.stages.map((stage) => `
+      <tr>
+        <td><strong>${safeText(stage.name)}</strong><small>${stage.type === 'boosters' ? 'Propulseurs d’appoint' : stage.type === 'core' ? 'Premier étage' : 'Étage supérieur'}</small></td>
+        <td>${stage.isp} s</td>
+        <td>${number(stage.thrust)} kN</td>
+        <td>${number(stage.fuel)} kg</td>
+        <td>${number(Math.round(stage.massBefore))} → ${number(Math.round(stage.massAfter))} kg</td>
+        <td>${stage.massRatio.toFixed(2)}</td>
+        <td>+${number(Math.round(stage.dv))} m/s</td>
+        <td><strong>${number(Math.round(stage.cumulativeDv))} m/s</strong></td>
+      </tr>
+    `).join('');
+    container.innerHTML = `
+      <div class="mass-summary">
+        <span><small>Masse à vide</small><strong>${number(Math.round(dryMass))} kg</strong></span>
+        <span><small>Carburant</small><strong>${number(Math.round(fuelMass))} kg</strong></span>
+        <span><small>Charge utile</small><strong>${number(mass.payload)} kg</strong></span>
+        <span><small>Masse totale</small><strong>${number(Math.round(result.liftoffMass))} kg</strong></span>
+      </div>
+      <div class="flight-table-wrap">
+        <table class="flight-table">
+          <thead><tr><th>Étage</th><th>Isp</th><th>Poussée</th><th>Carburant</th><th>Masse avant → après</th><th>Ratio</th><th>Δv</th><th>Cumul</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+      <p class="flight-formula">Δv = Isp × ${Physics.G0} × ln(masse avant / masse après) · propergols et largages inclus étage par étage.</p>
+    `;
   }
 
   function renderPickerDescriptions() {
@@ -378,11 +444,51 @@
     rocket.innerHTML = result.complete ? buildRocketSvg(result) : '';
   }
 
+  function exportDesign() {
+    if (!currentMission || !design) return;
+    try {
+      const code = DesignCodec.serialize(design, currentMission.id);
+      $('design-code').value = code;
+      $('share-feedback').className = 'share-feedback success';
+      $('share-feedback').textContent = `Design de la mission ${currentMission.id} exporté. Copie le code pour le partager.`;
+      const textarea = $('design-code');
+      if (typeof textarea.focus === 'function') textarea.focus();
+      if (typeof textarea.select === 'function') textarea.select();
+    } catch (error) {
+      $('share-feedback').className = 'share-feedback error';
+      $('share-feedback').textContent = error.message;
+    }
+  }
+
+  function importDesign() {
+    if (!currentMission) return;
+    try {
+      const imported = DesignCodec.deserialize($('design-code').value);
+      if (imported.missionId !== currentMission.id) {
+        throw new Error(`Ce design appartient à la mission ${imported.missionId}, pas à la mission ${currentMission.id}.`);
+      }
+      const evaluation = Physics.evaluateDesign(imported.design, currentMission, DATA);
+      if (!evaluation.complete) throw new Error('Le code contient des pièces inconnues ou incomplètes.');
+      design = imported.design;
+      renderPickers();
+      update();
+      $('share-feedback').className = `share-feedback ${evaluation.success ? 'success' : 'error'}`;
+      $('share-feedback').textContent = evaluation.success
+        ? 'Design importé : toutes les contraintes sont satisfaites.'
+        : 'Design importé, mais certaines contraintes ou technologies ne sont pas satisfaites.';
+    } catch (error) {
+      $('share-feedback').className = 'share-feedback error';
+      $('share-feedback').textContent = error.message;
+    }
+  }
+
   function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
 
   async function launch() {
     const result = update();
     if (!result || !result.complete) return;
+    progress.launches += 1;
+    saveProgress();
     $('launch-overlay').classList.remove('hidden');
     $('launch-result').classList.add('hidden');
     $('btn-close-overlay').classList.add('hidden');
@@ -446,8 +552,19 @@
         progress.completed.push(currentMission.id);
         progress.reputation += gain;
         if (currentMission.id === progress.unlocked && progress.unlocked < DATA.missions.length) progress.unlocked++;
-        saveProgress();
       }
+      progress.successes += 1;
+      const candidate = {
+        cost: Number(result.cost.toFixed(1)),
+        totalDv: Math.round(result.totalDv),
+        score: gain,
+        reliability: result.reliability,
+      };
+      const previousBest = progress.best[currentMission.id];
+      if (!previousBest || candidate.score > previousBest.score || (candidate.score === previousBest.score && candidate.cost < previousBest.cost)) {
+        progress.best[currentMission.id] = candidate;
+      }
+      saveProgress();
       resultEl.classList.add('success');
       resultEl.innerHTML = `🎉 Mission réussie !<span class="sub">${alreadyDone ? 'Contrat déjà validé : pas de réputation supplémentaire.' : `+${gain} réputation · fiabilité avionique ${result.reliability}/5.`} Achat neuf : ${money(result.cost)} · Δv : ${number(Math.round(result.totalDv))} m/s.</span>`;
       const next = DATA.missions.find((mission) => mission.id === currentMission.id + 1);
@@ -470,6 +587,14 @@
     const dvMargin = Math.max(0, result.totalDv - currentMission.deltaV);
     return 100 + Math.round(budgetSaved) + Math.round(dvMargin / 100) + result.reliability * 10;
   }
+
+  $('btn-export').addEventListener('click', exportDesign);
+  $('btn-import').addEventListener('click', importDesign);
+
+  $('mission-filter').addEventListener('change', (event) => {
+    missionFilter = event.target.value;
+    renderMissions();
+  });
 
   $('btn-back').addEventListener('click', () => {
     $('hangar').classList.add('hidden');
@@ -495,7 +620,7 @@
 
   $('btn-reset').addEventListener('click', () => {
     if (confirm('Effacer toute la progression (missions réussies et réputation) ?')) {
-      progress = { unlocked: 1, completed: [], reputation: 0 };
+      progress = freshProgress();
       saveProgress();
       renderMissions();
     }

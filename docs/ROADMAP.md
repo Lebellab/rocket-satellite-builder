@@ -23,13 +23,15 @@ Un jeu pédagogique et addictif de conception de lanceurs spatiaux : le joueur a
 - [x] Jauge de budget, statistiques en direct et interface responsive
 - [x] Retour au hangar après un échec pour corriger le design
 
-## Version 1.2 — Confort de jeu
+## Version 1.2 — Confort de jeu (en cours)
 
 - [ ] Mode « défi » : missions générées aléatoirement avec contraintes aléatoires
 - [ ] Sons et animations de séparation des étages améliorés
-- [ ] Écran de détail des calculs (décomposition du delta-v étage par étage)
-- [ ] Export / partage d'un design (code textualisé)
+- [x] Écran de détail des calculs (masses, carburants, ratios et delta-v étage par étage)
+- [x] Export / partage d'un design (code versionné `RSB1` avec validation)
 - [ ] Comparateur de plusieurs designs gagnants pour un même contrat
+- [x] Filtres de missions, records par contrat et statistiques de carrière
+- [x] Lanceur de tests unique et CI GitHub Actions
 
 ## Version 1.3 — Profondeur technique
 

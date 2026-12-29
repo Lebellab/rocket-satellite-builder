@@ -14,6 +14,7 @@ Ouvre `game/index.html` dans un navigateur. Aucun serveur, aucune installation e
 | `docs/PIECES.md` | Catalogue complet, prix et paliers de déblocage |
 | `docs/SCENARIO.md` | L'univers et le scénario du jeu |
 | `docs/MISSIONS.md` | Les 15 missions et leurs contraintes |
+| `docs/DEVELOPMENT_LOOPS.md` | Découpage en lots et suivi des deux boucles |
 | `game/` | Le jeu jouable hors-ligne |
 | `test/` | Tests de physique, de progression et d'interface |
 
@@ -44,6 +45,9 @@ Les budgets augmentent avec les contrats, de 25 M€ à 300 M€. Les missions s
 - Pas de tir, étoiles, orbites, flammes et animation de décollage en CSS
 - Jauge de budget, facture détaillée et indicateurs de vol en direct
 - Sélecteurs avec nombre d'options disponibles et verrous technologiques
+- Détail des masses, carburants, ratios et delta-v de chaque étage
+- Export/import de designs avec code versionné `RSB1` et validation de la mission
+- Records par contrat, statistiques de tirs et filtres de missions
 - Mise en page responsive pour ordinateur, tablette et mobile
 
 ## 🧪 Tests
@@ -51,7 +55,11 @@ Les budgets augmentent avec les contrats, de 25 M€ à 300 M€. Les missions s
 Les tests tournent sous Node.js, sans dépendance :
 
 ```bash
+node test/run.js               # toutes les suites, utilisé aussi par la CI
+node test/design-codec.test.js # export/import, version et codes invalides
 node test/physics.test.js      # équation de Tsiolkovski et scénarios de contraintes
 node test/progression.test.js  # 5+ options, budgets, achats, verrous et diversité des solutions
 node test/smoke.test.js        # parcours complet de l'interface SVG avec DOM simulé
 ```
+
+Le workflow GitHub Actions `.github/workflows/ci.yml` exécute `node test/run.js` sur Node.js 20 pour les branches `main`, `vibe/**` et les pull requests.
